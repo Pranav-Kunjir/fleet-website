@@ -153,9 +153,18 @@ export default function Hero({
 
         {/* Main display typography block sitting in front of the cursor frame */}
         <div className="relative z-20 inline-flex flex-col items-center max-w-full">
-          <h1 className="relative flex flex-col items-center text-[#0b0b0b] max-w-full">
+          <h1
+            aria-label={`${fullSansLine} ${headlineSerif} — Fleet Pune Sports Community, Running Club, Football, Pickleball, Badminton, Cycling & Weekend Events in Pune`}
+            className="relative flex flex-col items-center text-[#0b0b0b] max-w-full"
+          >
+            <span className="sr-only">
+              {`${fullSansLine} ${headlineSerif} — Fleet Pune Sports Community, Running Club, Football, Pickleball, Badminton, Cycling and Weekend Activities in Pune`}
+            </span>
             {/* Line 1: PUTS PUNE SPORTS IN */}
-            <span className="relative inline-flex items-baseline whitespace-nowrap font-sans text-[9.1vw] sm:text-[10.5vw] lg:text-[138px] xl:text-[148px] leading-[0.88] sm:leading-[0.86] tracking-[-0.045em] uppercase">
+            <span
+              aria-hidden="true"
+              className="relative inline-flex items-baseline whitespace-nowrap font-sans text-[9.1vw] sm:text-[10.5vw] lg:text-[138px] xl:text-[148px] leading-[0.88] sm:leading-[0.86] tracking-[-0.045em] uppercase"
+            >
               {fullSansLine.split("").map((char, idx) => {
                 const isBoldDefault = idx <= boldBoundary;
                 return (
@@ -177,7 +186,10 @@ export default function Hero({
             </span>
 
             {/* Line 2: MOVEMENT */}
-            <span className="font-serif uppercase text-[13.2vw] sm:text-[11.5vw] lg:text-[152px] xl:text-[166px] leading-[0.86] sm:leading-[0.84] tracking-[-0.025em] mt-1">
+            <span
+              aria-hidden="true"
+              className="font-serif uppercase text-[13.2vw] sm:text-[11.5vw] lg:text-[152px] xl:text-[166px] leading-[0.86] sm:leading-[0.84] tracking-[-0.025em] mt-1"
+            >
               {headlineSerif.split("").map((char, idx) => (
                 <span
                   key={idx}

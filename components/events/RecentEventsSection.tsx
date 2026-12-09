@@ -12,6 +12,7 @@ export interface EventSlideItem {
   subtitle?: string;
   frameColor: string;
   imageSrc: string;
+  imageAlt?: string;
   videoSrc?: string;
   href?: string;
   cursorText?: string;
@@ -394,7 +395,14 @@ export default function RecentEventsSection({
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={event.imageSrc}
-                          alt={event.title}
+                          alt={
+                            event.imageAlt ??
+                            `${event.title} — Fleet Pune sports event in Pune`
+                          }
+                          width={1400}
+                          height={875}
+                          loading="lazy"
+                          decoding="async"
                           draggable={false}
                           className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                         />

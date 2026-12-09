@@ -61,7 +61,7 @@ function FooterHoverLink({
 
 const DEFAULT_NAV_LINKS: FooterLinkItem[] = [
   { label: "About", href: "#about" },
-  { label: "Events", href: "#runs" },
+  { label: "Events", href: "/events", external: false },
   { label: "Manifesto", href: "#manifesto" },
   {
     label: "AroundU Club",

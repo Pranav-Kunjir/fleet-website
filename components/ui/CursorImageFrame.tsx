@@ -330,6 +330,7 @@ export default function CursorImageFrame({
                   }}
                   src={resolvedVideoSrc}
                   poster={frame.posterSrc ?? frame.imageSrc}
+                  preload="metadata"
                   autoPlay
                   loop
                   muted
@@ -346,6 +347,10 @@ export default function CursorImageFrame({
                 <img
                   src={frame.imageSrc}
                   alt={frame.alt}
+                  width={480}
+                  height={504}
+                  loading="lazy"
+                  decoding="async"
                   draggable={false}
                   className="w-full h-full object-cover pointer-events-none select-none"
                 />

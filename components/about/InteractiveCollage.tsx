@@ -215,6 +215,10 @@ export default function InteractiveCollage({
               <img
                 src={largePolaroid.imageSrc}
                 alt={largePolaroid.alt}
+                width={800}
+                height={1020}
+                loading="lazy"
+                decoding="async"
                 draggable={false}
                 className="w-full h-full object-cover"
               />
@@ -245,6 +249,10 @@ export default function InteractiveCollage({
               <img
                 src={mediumPolaroid.imageSrc}
                 alt={mediumPolaroid.alt}
+                width={640}
+                height={752}
+                loading="lazy"
+                decoding="async"
                 draggable={false}
                 className="w-full h-full object-cover"
               />
