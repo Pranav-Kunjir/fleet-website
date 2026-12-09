@@ -10,7 +10,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified: new Date(event.updatedAt),
     changeFrequency: "weekly",
     priority: 0.8,
-    images: [event.imageSrc],
   }));
 
   return [
