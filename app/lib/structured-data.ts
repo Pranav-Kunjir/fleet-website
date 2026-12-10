@@ -98,14 +98,38 @@ export function getBreadcrumbSchema(items: BreadcrumbEntry[]) {
 
 /**
  * Dynamic Event (SportsEvent) JSON-LD schema built strictly from an event record.
- * Does not invent ticket prices, street addresses, ratings or dates.
+ *
+ * Returns `null` when the event has no confirmed `startDate`. Google requires
+ * `startDate` for Event rich results, so publishing an Event without one is
+ * invalid and triggers a critical Search Console error.
  */
 export function getEventSchema(
   event: FleetEventRecord,
   referenceDate?: Date
-) {
+): Record<string, unknown> | null {
+  if (!event.startDate) return null;
+
   const eventUrl = `${SITE_URL}/events/${event.slug}`;
   const expired = isEventExpired(event, referenceDate);
+
+  const offers =
+    event.price !== undefined
+      ? {
+          "@type": "Offer",
+          url: event.registrationUrl,
+          price: event.price,
+          priceCurrency: "INR",
+          availability: "https://schema.org/InStock",
+        }
+      : event.isFree
+        ? {
+            "@type": "Offer",
+            url: event.registrationUrl,
+            price: 0,
+            priceCurrency: "INR",
+            availability: "https://schema.org/InStock",
+          }
+        : undefined;
 
   return {
     "@context": "https://schema.org",
@@ -116,7 +140,7 @@ export function getEventSchema(
     url: eventUrl,
     sport: event.sport,
     image: [event.imageSrc],
-    ...(event.startDate ? { startDate: event.startDate } : {}),
+    startDate: event.startDate,
     ...(event.endDate ? { endDate: event.endDate } : {}),
     eventStatus: "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
@@ -136,13 +160,52 @@ export function getEventSchema(
       name: SITE_NAME,
       url: SITE_URL,
     },
-    isAccessibleForFree: undefined,
-    potentialAction: expired
-      ? undefined
+    performer: {
+      "@type": "SportsClub",
+      "@id": `${SITE_URL}/#organization`,
+      name: SITE_NAME,
+      url: SITE_URL,
+    },
+    ...(event.isFree !== undefined
+      ? { isAccessibleForFree: event.isFree }
+      : {}),
+    ...(offers ? { offers } : {}),
+    ...(expired
+      ? {}
       : {
-          "@type": "JoinAction",
-          target: event.registrationUrl,
-          name: event.registrationLabel,
-        },
+          potentialAction: {
+            "@type": "JoinAction",
+            target: event.registrationUrl,
+            name: event.registrationLabel,
+          },
+        }),
+  };
+}
+
+/**
+ * WebPage JSON-LD for event pages that have no confirmed date.
+ * Recurring sessions use this instead of an invalid Event schema.
+ */
+export function getWebPageSchema({
+  name,
+  description,
+  path,
+  dateModified,
+}: {
+  name: string;
+  description: string;
+  path: string;
+  dateModified?: string;
+}): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name,
+    description,
+    url: `${SITE_URL}${path}`,
+    inLanguage: "en-IN",
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+    about: { "@id": `${SITE_URL}/#organization` },
+    ...(dateModified ? { dateModified } : {}),
   };
 }

@@ -60,9 +60,9 @@ function FooterHoverLink({
 }
 
 const DEFAULT_NAV_LINKS: FooterLinkItem[] = [
-  { label: "About", href: "#about" },
+  { label: "About", href: "/#about" },
   { label: "Events", href: "/events", external: false },
-  { label: "Manifesto", href: "#manifesto" },
+  { label: "Manifesto", href: "/#manifesto" },
   {
     label: "AroundU Club",
     href: "https://aroundu.in/club/fleet-pune",
@@ -123,6 +123,16 @@ const DEFAULT_BOTTOM_LINKS: FooterLinkItem[] = [
     href: "https://aroundu.in/club/fleet-pune",
     external: true,
   },
+  {
+    label: "Privacy Policy",
+    href: "/privacy-policy",
+    external: false,
+  },
+  {
+    label: "Terms & Conditions",
+    href: "/terms-and-conditions",
+    external: false,
+  },
 ];
 
 export default function Footer({
@@ -150,7 +160,7 @@ export default function Footer({
             <Link
               href="/"
               onClick={(e) => smoothScrollToHref(e, "/")}
-              aria-label="Scroll to top"
+              aria-label="Fleet Pune home"
               className="group inline-flex items-center gap-4 sm:gap-5 focus:outline-none"
             >
               <BrandLogo />
@@ -286,10 +296,10 @@ export default function Footer({
 
         {/* Bottom Legal Bar */}
         <div className="w-full h-px bg-white/15" />
-        <div className="py-5 flex flex-col sm:flex-row items-center justify-between gap-4 font-serif text-[15px] text-white/60">
+        <div className="py-5 flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-4 font-serif text-[15px] text-white/60">
           <div>© 2026 Fleet Pune</div>
 
-          <div className="flex items-center gap-8">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             {bottomLinks.map((item, idx) => (
               <FooterHoverLink
                 key={item.label}

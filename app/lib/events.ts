@@ -22,6 +22,13 @@ export interface FleetEventRecord {
   startDate?: string;
   /** ISO 8601 end date-time string when a specific date is known */
   endDate?: string;
+  /**
+   * Whether participation is free. Leave undefined when the fee is unknown
+   * so we never publish an inaccurate price.
+   */
+  isFree?: boolean;
+  /** Participation fee in INR. Leave undefined when unknown. */
+  price?: number;
   /** Human-readable date & time display */
   dateDisplay: string;
   /** Human-readable start time display */
@@ -66,6 +73,7 @@ export const FLEET_EVENTS: FleetEventRecord[] = [
       "Fleet Pune runners gathering for the 7 AM 3K community run at Waghiskar Garden in Koregaon Park, Pune",
     startDate: "2025-11-01T07:00:00+05:30",
     endDate: "2025-11-01T09:00:00+05:30",
+    isFree: true,
     dateDisplay: "1st November",
     timeDisplay: "7:00 AM IST",
     venueName: "Waghiskar Garden",

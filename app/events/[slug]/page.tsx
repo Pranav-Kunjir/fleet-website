@@ -14,6 +14,7 @@ import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import {
   getBreadcrumbSchema,
   getEventSchema,
+  getWebPageSchema,
 } from "@/app/lib/structured-data";
 
 export function generateStaticParams() {
@@ -94,7 +95,14 @@ export default async function EventDetailPage({
     { name: event.name, path: `/events/${event.slug}` },
   ]);
 
-  const eventJsonLd = getEventSchema(event);
+  const eventJsonLd =
+    getEventSchema(event) ??
+    getWebPageSchema({
+      name: event.name,
+      description: event.seoDescription,
+      path: `/events/${event.slug}`,
+      dateModified: event.updatedAt,
+    });
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[#0d0a12] text-[#F5F3EF]">

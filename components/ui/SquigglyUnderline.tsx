@@ -42,22 +42,28 @@ export function smoothScrollToHref(
   e: React.MouseEvent<HTMLAnchorElement>,
   href: string
 ) {
-  if (href === "/") {
+  // Next.js Link should navigate normally when the target is on another page.
+  const targetHref = href.startsWith("/#") ? href.slice(1) : href;
+  const isHomePage = window.location.pathname === "/";
+
+  if (targetHref === "/") {
+    if (!isHomePage) return;
     e.preventDefault();
     animateWindowScrollTo(0, 850);
     window.history.pushState(null, "", "/");
     return;
   }
 
-  if (href.startsWith("#") && href.length > 1) {
-    const id = href.slice(1);
+  if (targetHref.startsWith("#") && targetHref.length > 1) {
+    if (!isHomePage) return;
+    const id = targetHref.slice(1);
     const targetEl = document.getElementById(id);
     if (targetEl) {
       e.preventDefault();
       const targetY =
         targetEl.getBoundingClientRect().top + window.scrollY;
       animateWindowScrollTo(targetY, 850);
-      window.history.pushState(null, "", href);
+      window.history.pushState(null, "", targetHref);
     }
   }
 }
