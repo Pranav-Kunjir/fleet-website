@@ -132,7 +132,7 @@ export default function Hero({
       ref={heroRef}
       data-cursor-cards=""
       data-cursor-cards-threshold={cursorThreshold}
-      className="relative min-h-[92svh] sm:min-h-screen flex flex-col items-center justify-center px-3 sm:px-8 pb-12 sm:pb-16 pt-20 sm:pt-24 bg-transparent text-[#111111] select-none overflow-x-clip"
+      className="relative min-h-[92svh] sm:min-h-screen flex flex-col items-center justify-center px-4 sm:px-8 lg:px-10 pb-12 sm:pb-16 pt-20 sm:pt-24 bg-transparent text-[#111111] select-none overflow-x-clip"
     >
       {/* Cursor-following image frame that cycles frames as cursor moves */}
       <CursorImageFrame
@@ -163,7 +163,7 @@ export default function Hero({
             {/* Line 1: PUTS PUNE SPORTS IN */}
             <span
               aria-hidden="true"
-              className="relative inline-flex items-baseline whitespace-nowrap font-sans text-[9.1vw] sm:text-[10.5vw] lg:text-[138px] xl:text-[148px] leading-[0.88] sm:leading-[0.86] tracking-[-0.045em] uppercase"
+              className="relative inline-flex items-baseline whitespace-nowrap font-sans text-[clamp(26px,8.2vw,148px)] leading-[0.88] sm:leading-[0.86] tracking-[-0.045em] uppercase"
             >
               {fullSansLine.split("").map((char, idx) => {
                 const isBoldDefault = idx <= boldBoundary;
@@ -188,7 +188,7 @@ export default function Hero({
             {/* Line 2: MOVEMENT */}
             <span
               aria-hidden="true"
-              className="font-serif uppercase text-[13.2vw] sm:text-[11.5vw] lg:text-[152px] xl:text-[166px] leading-[0.86] sm:leading-[0.84] tracking-[-0.025em] mt-1"
+              className="font-serif uppercase text-[clamp(38px,10.8vw,166px)] leading-[0.86] sm:leading-[0.84] tracking-[-0.025em] mt-1"
             >
               {headlineSerif.split("").map((char, idx) => (
                 <span

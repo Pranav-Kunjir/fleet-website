@@ -51,10 +51,10 @@ export default function AboutSection({
 
           {/* Two-line Mixed Sans + Serif Heading */}
           <h2 className="flex flex-col items-center text-[#0b0b0b] max-w-full">
-            <span className="font-sans font-black uppercase text-[8.8vw] sm:text-[54px] lg:text-[62px] xl:text-[74px] leading-[0.9] sm:leading-[0.88] tracking-[-0.045em] whitespace-nowrap">
+            <span className="font-sans font-black uppercase text-[8.8vw] sm:text-[54px] lg:text-[clamp(42px,4.1vw,74px)] leading-[0.9] sm:leading-[0.88] tracking-[-0.045em] whitespace-nowrap">
               {headingSans}
             </span>
-            <span className="font-serif font-normal uppercase text-[11vw] sm:text-[60px] lg:text-[70px] xl:text-[82px] leading-[0.88] sm:leading-[0.86] tracking-[-0.025em] mt-0.5 whitespace-nowrap">
+            <span className="font-serif font-normal uppercase text-[11vw] sm:text-[60px] lg:text-[clamp(54px,5.0vw,82px)] leading-[0.88] sm:leading-[0.86] tracking-[-0.025em] mt-0.5 whitespace-nowrap">
               {headingSerif}
             </span>
           </h2>

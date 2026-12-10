@@ -337,7 +337,7 @@ export default function RecentEventsSection({
             ))}
           </p>
 
-          <h2 className="inline-flex items-baseline gap-[0.22em] uppercase text-[12.5vw] sm:text-[68px] md:text-[86px] lg:text-[102px] leading-[0.86]">
+          <h2 className="inline-flex items-baseline gap-[0.22em] uppercase text-[10.4vw] sm:text-[68px] md:text-[86px] lg:text-[102px] leading-[0.86]">
             <span className="font-sans font-black tracking-[-0.045em]">
               {headingSans}
             </span>
