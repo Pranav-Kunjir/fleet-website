@@ -88,7 +88,7 @@ export const FLEET_EVENTS: FleetEventRecord[] = [
     registrationUrl: FLEET_SOCIAL_LINKS.aroundu,
     registrationLabel: "JOIN ON AROUNDU",
     cursorText: "VIEW EVENT →",
-    updatedAt: "2025-11-01T07:00:00+05:30",
+    updatedAt: "2026-12-11T00:00:00+05:30",
   },
   {
     slug: "weekend-turf-football",
@@ -115,7 +115,7 @@ export const FLEET_EVENTS: FleetEventRecord[] = [
     registrationUrl: FLEET_SOCIAL_LINKS.whatsapp,
     registrationLabel: "JOIN WHATSAPP CREW",
     cursorText: "VIEW EVENT →",
-    updatedAt: "2026-01-15T07:00:00+05:30",
+    updatedAt: "2026-12-11T00:00:00+05:30",
   },
   {
     slug: "sunday-box-cricket-social",
@@ -142,7 +142,7 @@ export const FLEET_EVENTS: FleetEventRecord[] = [
     registrationUrl: FLEET_SOCIAL_LINKS.instagram,
     registrationLabel: "VIEW ON INSTAGRAM",
     cursorText: "VIEW EVENT →",
-    updatedAt: "2026-01-15T07:00:00+05:30",
+    updatedAt: "2026-12-11T00:00:00+05:30",
   },
 ];
 
