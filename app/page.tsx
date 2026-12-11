@@ -15,7 +15,9 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { getHomepageEventSlides } from "@/app/lib/events";
 import {
   DEFAULT_DESCRIPTION,
+  DEFAULT_KEYWORDS,
   DEFAULT_TITLE,
+  FLEET_PRESS_FEATURE,
   FLEET_SOCIAL_LINKS,
   SITE_NAME,
   SITE_URL,
@@ -31,6 +33,7 @@ export const metadata: Metadata = {
     absolute: DEFAULT_TITLE,
   },
   description: DEFAULT_DESCRIPTION,
+  keywords: DEFAULT_KEYWORDS,
   alternates: {
     canonical: "/",
   },
@@ -164,6 +167,10 @@ export default function Home() {
             external: true,
             bgColor: "#111111",
             textColor: "#ffffff",
+          }}
+          pressLink={{
+            label: FLEET_PRESS_FEATURE.label,
+            href: FLEET_PRESS_FEATURE.url,
           }}
         />
 

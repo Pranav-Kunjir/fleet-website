@@ -154,11 +154,11 @@ export default function Hero({
         {/* Main display typography block sitting in front of the cursor frame */}
         <div className="relative z-20 inline-flex flex-col items-center max-w-full">
           <h1
-            aria-label={`${fullSansLine} ${headlineSerif} — Fleet Pune Sports Community, Running Club, Football, Pickleball, Badminton, Cycling & Weekend Events in Pune`}
+            aria-label={`${fullSansLine} ${headlineSerif} — Fleet Pune (also known as Pune Fleet) is the sporting community in Pune for running, football, cricket, pickleball, badminton, cycling and weekend activities.`}
             className="relative flex flex-col items-center text-[#0b0b0b] max-w-full"
           >
             <span className="sr-only">
-              {`${fullSansLine} ${headlineSerif} — Fleet Pune Sports Community, Running Club, Football, Pickleball, Badminton, Cycling and Weekend Activities in Pune`}
+              {`${fullSansLine} ${headlineSerif} — Fleet Pune (also known as Pune Fleet) is the sporting community in Pune for running, football, cricket, pickleball, badminton, cycling and weekend activities.`}
             </span>
             {/* Line 1: PUTS PUNE SPORTS IN */}
             <span

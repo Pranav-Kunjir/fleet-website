@@ -6,6 +6,7 @@ import SquigglyUnderline, {
   useSquigglyHover,
 } from "@/components/ui/SquigglyUnderline";
 import { BrandLogo } from "@/components/navbar/Navbar";
+import { FLEET_PRESS_FEATURE } from "@/app/lib/site";
 
 export interface FooterLinkItem {
   label: string;
@@ -121,6 +122,11 @@ const DEFAULT_BOTTOM_LINKS: FooterLinkItem[] = [
   {
     label: "AroundU Storefront",
     href: "https://aroundu.in/club/fleet-pune",
+    external: true,
+  },
+  {
+    label: "NewsDive Feature",
+    href: FLEET_PRESS_FEATURE.url,
     external: true,
   },
   {

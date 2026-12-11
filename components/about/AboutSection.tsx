@@ -1,3 +1,4 @@
+import Link from "next/link";
 import InteractiveCollage, {
   type InteractiveCollageProps,
 } from "@/components/about/InteractiveCollage";
@@ -14,6 +15,7 @@ export interface AboutSectionProps {
   collage?: InteractiveCollageProps;
   cta?: SlideArrowButtonProps;
   secondaryCta?: SlideArrowButtonProps;
+  pressLink?: { label: string; href: string };
 }
 
 export default function AboutSection({
@@ -30,6 +32,7 @@ export default function AboutSection({
   collage,
   cta,
   secondaryCta,
+  pressLink,
 }: AboutSectionProps) {
   return (
     <section
@@ -68,6 +71,21 @@ export default function AboutSection({
               </span>
             ))}
           </p>
+
+          {pressLink && (
+            <p className="font-sans text-[12px] sm:text-[13px] leading-[1.55] tracking-[-0.01em] text-[#1a1a1a]/70 max-w-[340px] sm:max-w-[480px] -mt-2 mb-5 sm:-mt-3 sm:mb-6">
+              In the news:{" "}
+              <Link
+                href={pressLink.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-[#111111] underline decoration-[#FF4438] decoration-2 underline-offset-2 transition-colors hover:text-[#FF4438]"
+              >
+                {pressLink.label}
+              </Link>
+              .
+            </p>
+          )}
 
           {/* Action Buttons (WhatsApp + AroundU) */}
           <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 sm:gap-3.5 w-full sm:w-auto">

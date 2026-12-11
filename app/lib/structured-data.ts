@@ -1,6 +1,8 @@
 import {
   DEFAULT_DESCRIPTION,
+  FLEET_PRESS_FEATURE,
   FLEET_SOCIAL_LINKS,
+  SITE_ALTERNATE_NAMES,
   SITE_NAME,
   SITE_URL,
 } from "@/app/lib/site";
@@ -21,7 +23,8 @@ export function getOrganizationSchema() {
     "@type": "SportsClub",
     "@id": `${SITE_URL}/#organization`,
     name: SITE_NAME,
-    alternateName: "Fleet Club Pune",
+    alternateName: SITE_ALTERNATE_NAMES,
+    slogan: "Start anywhere, celebrate together",
     url: SITE_URL,
     logo: {
       "@type": "ImageObject",
@@ -48,7 +51,8 @@ export function getOrganizationSchema() {
     },
     knowsAbout: [
       "Running clubs in Pune",
-      "Sports community in Pune",
+      "Sporting community in Pune",
+      "Pune Fleet",
       "Turf football in Pune",
       "Box cricket in Pune",
       "Badminton in Pune",
@@ -56,12 +60,24 @@ export function getOrganizationSchema() {
       "Cycling groups in Pune",
       "Weekend social sports events in Pune",
     ],
+    subjectOf: [
+      {
+        "@type": "NewsArticle",
+        headline: FLEET_PRESS_FEATURE.headline,
+        url: FLEET_PRESS_FEATURE.url,
+        datePublished: FLEET_PRESS_FEATURE.datePublished,
+        publisher: {
+          "@type": "Organization",
+          name: FLEET_PRESS_FEATURE.publisher,
+        },
+      },
+    ],
     sameAs: [FLEET_SOCIAL_LINKS.instagram, FLEET_SOCIAL_LINKS.aroundu],
   };
 }
 
 /**
- * WebSite JSON-LD schema for https://fleetpune.in.
+ * WebSite JSON-LD schema for https://www.fleetpune.in.
  */
 export function getWebSiteSchema() {
   return {
@@ -70,6 +86,7 @@ export function getWebSiteSchema() {
     "@id": `${SITE_URL}/#website`,
     url: SITE_URL,
     name: SITE_NAME,
+    alternateName: ["Pune Fleet", "Fleet Pune Sports Community"],
     description: DEFAULT_DESCRIPTION,
     inLanguage: "en-IN",
     publisher: {

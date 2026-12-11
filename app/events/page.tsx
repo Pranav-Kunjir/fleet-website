@@ -20,6 +20,18 @@ const EVENTS_PAGE_DESCRIPTION =
 export const metadata: Metadata = {
   title: EVENTS_PAGE_TITLE,
   description: EVENTS_PAGE_DESCRIPTION,
+  keywords: [
+    "Fleet Pune events",
+    "Pune Fleet",
+    "sports events in Pune",
+    "running club in Pune",
+    "weekend activities in Pune",
+    "pickleball in Pune",
+    "football groups in Pune",
+    "badminton in Pune",
+    "cycling groups in Pune",
+    "sporting community in Pune",
+  ],
   alternates: {
     canonical: "/events",
   },

@@ -7,6 +7,7 @@ import {
 } from "next/font/google";
 import {
   DEFAULT_DESCRIPTION,
+  DEFAULT_KEYWORDS,
   DEFAULT_TITLE,
   SITE_NAME,
   SITE_URL,
@@ -46,7 +47,9 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_NAME}`,
   },
   description: DEFAULT_DESCRIPTION,
+  keywords: DEFAULT_KEYWORDS,
   applicationName: SITE_NAME,
+  category: "Sports",
   alternates: {
     canonical: "/",
   },

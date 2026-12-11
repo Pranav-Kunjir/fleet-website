@@ -46,6 +46,16 @@ export async function generateMetadata({
   return {
     title: event.name,
     description: event.seoDescription,
+    keywords: [
+      event.name,
+      event.sport,
+      `${event.sport} in Pune`,
+      `${event.locality} Pune`,
+      "Fleet Pune",
+      "Pune Fleet",
+      "sporting community in Pune",
+      "sports events in Pune",
+    ],
     alternates: {
       canonical: `/events/${event.slug}`,
     },

@@ -139,7 +139,7 @@ export default function OpenGraphImage() {
               fontWeight: 800,
             }}
           >
-            fleetpune.in
+            www.fleetpune.in
           </span>
         </div>
       </div>

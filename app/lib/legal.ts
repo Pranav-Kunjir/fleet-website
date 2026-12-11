@@ -29,7 +29,7 @@ export const PRIVACY_POLICY: LegalDocument = {
   description:
     "Learn how Fleet Pune collects, uses, protects and retains personal information across our website, community channels and sports events in Pune.",
   intro: [
-    "This Privacy Policy explains how Fleet Pune, a Pune-based sports and social community (“Fleet Pune”, “we”, “us”, or “our”), handles personal information when you use fleetpune.in, contact us, join our community channels, or attend our activities.",
+    "This Privacy Policy explains how Fleet Pune, a Pune-based sports and social community (“Fleet Pune”, “we”, “us”, or “our”), handles personal information when you use www.fleetpune.in, contact us, join our community channels, or attend our activities.",
     "We are responsible for deciding how personal information collected through Fleet Pune activities is used. By using our website or participating in our activities, you acknowledge the practices described here. Where applicable law requires consent, we will ask for it separately.",
   ],
   sections: [
@@ -151,7 +151,7 @@ export const TERMS_AND_CONDITIONS: LegalDocument = {
   description:
     "Read the terms for using Fleet Pune's website, joining community channels and attending sports and social events, including RSVPs, paid bookings, cancellations, safety and participant conduct.",
   intro: [
-    "These Terms & Conditions govern your use of fleetpune.in and your participation in Fleet Pune community channels, sports sessions, and social activities (“Activities”). Fleet Pune is a Pune-based sports and social community (“Fleet Pune”, “we”, “us”, or “our”).",
+    "These Terms & Conditions govern your use of www.fleetpune.in and your participation in Fleet Pune community channels, sports sessions, and social activities (“Activities”). Fleet Pune is a Pune-based sports and social community (“Fleet Pune”, “we”, “us”, or “our”).",
     "By using the website, joining a Fleet Pune community channel, or registering for or attending an Activity, you agree to these terms. If you do not agree, do not use the website or participate in the Activity.",
   ],
   sections: [
