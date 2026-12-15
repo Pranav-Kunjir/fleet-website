@@ -1,15 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { io } from "next/cache";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
 import { JsonLd } from "@/components/seo/JsonLd";
+import DbEventDetail from "@/components/events/DbEventDetail";
 import {
   FLEET_EVENTS,
   getEventBySlug,
   isEventExpired,
+  type FleetEventRecord,
 } from "@/app/lib/events";
+import {
+  getPublicEventBySlug,
+  isEventPast,
+  plainTextExcerpt,
+  todayInIndia,
+} from "@/app/lib/db-events";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import {
   getBreadcrumbSchema,
@@ -17,30 +26,12 @@ import {
   getWebPageSchema,
 } from "@/app/lib/structured-data";
 
-export function generateStaticParams() {
-  return FLEET_EVENTS.map((event) => ({
-    slug: event.slug,
-  }));
-}
+// Dynamic route: handles the built-in FLEET_EVENTS slugs and any event created
+// through the admin CMS (public.events). Blocks on the server so the DB lookup
+// can run before metadata/HTML are produced.
+export const instant = false;
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const event = getEventBySlug(slug);
-
-  if (!event) {
-    return {
-      title: "Event Not Found",
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
-  }
-
+function staticEventMetadata(event: FleetEventRecord): Metadata {
   const eventUrl = `${SITE_URL}/events/${event.slug}`;
 
   return {
@@ -84,18 +75,112 @@ export async function generateMetadata({
   };
 }
 
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+
+  // 1. Built-in static events keep their existing metadata.
+  const staticEvent = getEventBySlug(slug);
+  if (staticEvent) {
+    return staticEventMetadata(staticEvent);
+  }
+
+  // 2. Events created through the dashboard CMS.
+  const found = await getPublicEventBySlug(slug);
+  if (!found) {
+    return {
+      title: "Event Not Found",
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  const { event } = found;
+  const eventUrl = `${SITE_URL}/events/${event.slug}`;
+  const description =
+    plainTextExcerpt(event.description, 155) ||
+    `${event.name} with Fleet Pune — ${event.sport} event in Pune.`;
+  const heroPhoto = event.photos[0];
+
+  return {
+    title: event.name,
+    description,
+    keywords: [
+      event.name,
+      event.sport,
+      `${event.sport} in Pune`,
+      event.locationName ?? "Pune",
+      "Fleet Pune",
+      "Pune Fleet",
+      "sporting community in Pune",
+      "sports events in Pune",
+    ],
+    alternates: {
+      canonical: `/events/${event.slug}`,
+    },
+    openGraph: {
+      type: "article",
+      locale: "en_IN",
+      url: eventUrl,
+      siteName: SITE_NAME,
+      title: `${event.name} | ${SITE_NAME}`,
+      description,
+      ...(heroPhoto
+        ? {
+            images: [
+              {
+                url: heroPhoto,
+                alt: `${event.name} event photo`,
+              },
+            ],
+          }
+        : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${event.name} | ${SITE_NAME}`,
+      description,
+      ...(heroPhoto ? { images: [heroPhoto] } : {}),
+    },
+  };
+}
+
 export default async function EventDetailPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const event = getEventBySlug(slug);
+  // Request-time render so the DB lookup and "today" comparison never run during
+  // prerender (see the blocking-prerender-current-time guidance).
+  await io();
 
-  if (!event) {
+  // Built-in static events render exactly as before.
+  const staticEvent = getEventBySlug(slug);
+  if (staticEvent) {
+    return <StaticEventDetail event={staticEvent} />;
+  }
+
+  // Dashboard-created events are read from public.events (+ public.ticket_tiers).
+  const found = await getPublicEventBySlug(slug);
+  if (!found) {
     notFound();
   }
 
+  const today = todayInIndia();
+  const past = isEventPast(found.event.date, today);
+
+  return (
+    <DbEventDetail event={found.event} tiers={found.tiers} past={past} />
+  );
+}
+
+function StaticEventDetail({ event }: { event: FleetEventRecord }) {
   const expired = isEventExpired(event);
   const relatedEvents = FLEET_EVENTS.filter((item) => item.slug !== event.slug);
 
