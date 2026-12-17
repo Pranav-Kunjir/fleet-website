@@ -62,6 +62,12 @@ export interface DbTicketTier {
   capacity: number;
   price: number;
   reservedCount: number;
+  /**
+   * Live seats left from public.get_event_availability() — counts confirmed
+   * registrations plus unexpired pending holds. Falls back to
+   * capacity − reserved_count when the availability RPC isn't installed yet.
+   */
+  spotsLeft: number;
 }
 
 interface DbEventRow {
@@ -128,6 +134,7 @@ function mapEventRow(row: DbEventRow): DbEvent {
 }
 
 function mapTierRow(row: DbTicketTierRow): DbTicketTier {
+  const reserved = row.reserved_count ?? 0;
   return {
     id: row.id,
     eventId: row.event_id,
@@ -135,7 +142,8 @@ function mapTierRow(row: DbTicketTierRow): DbTicketTier {
     description: row.ticket_description,
     capacity: row.ticket_cap,
     price: row.ticket_price,
-    reservedCount: row.reserved_count ?? 0,
+    reservedCount: reserved,
+    spotsLeft: Math.max(0, (row.ticket_cap ?? 0) - reserved),
   };
 }
 
@@ -200,7 +208,38 @@ export async function getPublicEventBySlug(
   }
 
   const tiers = ((tierData ?? []) as DbTicketTierRow[]).map(mapTierRow);
-  return { event, tiers };
+  if (tiers.length === 0) return { event, tiers };
+
+  // Live seats left: counts confirmed bookings + unexpired pending holds.
+  // Falls back to capacity − reserved_count if the SQL migration isn't applied.
+  const { data: availability, error: availabilityError } = await supabase.rpc(
+    "get_event_availability",
+    { p_event_id: event.id },
+  );
+
+  if (availabilityError) {
+    console.warn(
+      `[events] get_event_availability unavailable, using reserved_count fallback: ${availabilityError.message}`,
+    );
+    return { event, tiers };
+  }
+
+  const spotsByTicket = new Map<string, number>();
+  for (const item of (availability ?? []) as Array<{
+    ticket_id: string;
+    spots_left: number | string;
+  }>) {
+    spotsByTicket.set(item.ticket_id, Math.max(0, Number(item.spots_left) || 0));
+  }
+
+  return {
+    event,
+    tiers: tiers.map((tier) =>
+      spotsByTicket.has(tier.id)
+        ? { ...tier, spotsLeft: spotsByTicket.get(tier.id) ?? tier.spotsLeft }
+        : tier,
+    ),
+  };
 }
 
 /**
