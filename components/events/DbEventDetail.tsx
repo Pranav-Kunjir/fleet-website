@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { MarkdownContent } from "@/components/markdown-content";
+import DeleteEventButton from "@/components/events/DeleteEventButton";
+import EventGallery from "@/components/events/EventGallery";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import { getBreadcrumbSchema } from "@/app/lib/structured-data";
 import {
@@ -18,8 +21,10 @@ import {
 interface DbEventDetailProps {
   event: DbEvent;
   tiers: DbTicketTier[];
-  /** True when event_date is before today's date in Pune. */
+  /** True once the event's end time (Asia/Kolkata) has passed. */
   past: boolean;
+  /** True only when the signed-in user has a row in public.admins. */
+  isAdmin: boolean;
 }
 
 /**
@@ -30,18 +35,21 @@ export default function DbEventDetail({
   event,
   tiers,
   past,
+  isAdmin,
 }: DbEventDetailProps) {
   const dateDisplay = formatEventDate(event.date);
   const timeDisplay = formatEventTimeRange(event.startTime, event.endTime);
   const location = event.locationName ?? "Pune";
-  const [heroPhoto, ...galleryPhotos] = event.photos;
   const isCompleted = event.status === "completed";
   const isSoldOut = event.status === "sold_out";
 
   let statusLabel = "Upcoming Event";
   let statusClass = "bg-[#FF4438] text-white";
-  if (past || isCompleted) {
+  if (isCompleted) {
     statusLabel = "Past Event · Completed";
+    statusClass = "bg-white/15 text-white/80";
+  } else if (past) {
+    statusLabel = "Past Event";
     statusClass = "bg-white/15 text-white/80";
   } else if (isSoldOut) {
     statusLabel = "Sold Out";
@@ -133,6 +141,36 @@ export default function DbEventDetail({
           </ol>
         </nav>
 
+        {/* Admin-only controls: only members of public.admins get this bar */}
+        {isAdmin && (
+          <div className="mb-6 flex flex-col gap-3 border border-[#FF4438]/35 bg-[#16131d] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#FF4438]">
+                Admin controls
+              </p>
+              <p className="text-[12.5px] leading-snug text-white/55">
+                Visible only because this account is listed in{" "}
+                <span className="font-mono text-white/75">public.admins</span>.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/dashboard/events/${event.id}/edit`}
+                className="inline-flex h-[38px] items-center gap-2 bg-[#FF4438] px-4 text-[11px] font-extrabold uppercase tracking-[-0.01em] text-white transition-colors hover:bg-[#e63a2f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+                Edit event
+              </Link>
+              <DeleteEventButton
+                eventId={event.id}
+                eventName={event.name}
+                photoUrls={event.photos}
+                redirectTo="/events"
+              />
+            </div>
+          </div>
+        )}
+
         <article>
           {/* Status & Sport Badges */}
           <div className="mb-4 flex flex-wrap items-center gap-2.5">
@@ -156,64 +194,16 @@ export default function DbEventDetail({
             {event.name}
           </h1>
 
-          {/* Event Hero Photograph / Gallery */}
-          {heroPhoto ? (
-            <div className="mb-8 sm:mb-10">
-              <div className="mb-2.5 bg-[#FF4438] p-2.5 shadow-[0_22px_60px_rgba(0,0,0,0.45)] sm:mb-3.5 sm:p-3.5">
-                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#1a1a1a]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={heroPhoto}
-                    alt={`${event.name} event photo`}
-                    width={1400}
-                    height={788}
-                    fetchPriority="high"
-                    decoding="async"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              </div>
-
-              {galleryPhotos.length > 0 && (
-                <ul
-                  aria-label={`${event.name} photo gallery`}
-                  className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5"
-                >
-                  {galleryPhotos.map((photoUrl, index) => (
-                    <li key={photoUrl}>
-                      <a
-                        href={photoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Open photo ${index + 2} of ${event.name} in a new tab`}
-                        className="group relative block aspect-[4/3] w-full overflow-hidden border border-white/10 bg-[#1a1a1a] transition-colors hover:border-[#FF4438]"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={photoUrl}
-                          alt={`${event.name} photo ${index + 2}`}
-                          width={420}
-                          height={315}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                        />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <div className="mb-8 flex aspect-[16/7] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_30%_20%,rgba(255,68,56,0.35),transparent_55%),linear-gradient(135deg,#1b1626,#0d0a12)] px-6 text-center sm:mb-10">
-              <span className="font-script text-[44px] leading-none text-[#F5F3EF]">
-                Fleet Pune
-              </span>
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/50">
-                Event photos coming soon
-              </span>
-            </div>
-          )}
+          {/* Event Hero Photograph + Gallery (in-page lightbox) */}
+          <div className="mb-8 sm:mb-10">
+            <EventGallery
+              photos={event.photos}
+              eventName={event.name}
+              frameColor="#FF4438"
+              past={past}
+              priority
+            />
+          </div>
 
           {/* Event Description + Tickets | Structured Details */}
           <div className="grid grid-cols-1 items-start gap-8 sm:gap-10 lg:grid-cols-12">
@@ -362,7 +352,7 @@ export default function DbEventDetail({
                 </h3>
                 <p className="text-[15px] font-bold text-[#F5F3EF]">
                   {dateDisplay}
-                  {past || isCompleted ? " (Completed)" : ""}
+                  {past ? (isCompleted ? " (Completed)" : " (Ended)") : ""}
                 </p>
                 <p className="mt-0.5 text-[13.5px] text-white/70">
                   {timeDisplay}

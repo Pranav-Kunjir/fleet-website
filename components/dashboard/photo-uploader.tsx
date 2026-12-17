@@ -17,9 +17,14 @@ import {
 
 export interface PhotoItem {
   id: string;
-  file: File;
-  /** Object URL created with URL.createObjectURL — revoked on remove/unmount. */
+  /** Present only for files picked in this session; absent for already-uploaded photos. */
+  file?: File;
+  /** Object URL for local files, or the public storage URL for saved photos. */
   previewUrl: string;
+}
+
+function photoLabel(photo: PhotoItem): string {
+  return photo.file ? photo.file.name : "Saved photo";
 }
 
 interface PhotoUploaderProps {
@@ -44,7 +49,9 @@ export function PhotoUploader({
 
   useEffect(
     () => () => {
-      photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+      photosRef.current.forEach((photo) => {
+        if (photo.file) URL.revokeObjectURL(photo.previewUrl);
+      });
     },
     [],
   );
@@ -95,7 +102,7 @@ export function PhotoUploader({
 
   const removePhoto = (id: string) => {
     const target = photos.find((photo) => photo.id === id);
-    if (target) URL.revokeObjectURL(target.previewUrl);
+    if (target?.file) URL.revokeObjectURL(target.previewUrl);
     onChange(photos.filter((photo) => photo.id !== id));
   };
 
@@ -196,7 +203,11 @@ export function PhotoUploader({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={photo.previewUrl}
-                  alt={`Preview of ${photo.file.name}`}
+                  alt={
+                    photo.file
+                      ? `Preview of ${photo.file.name}`
+                      : "Saved event photo"
+                  }
                   className="h-full w-full object-cover"
                 />
                 {index === 0 && (
@@ -206,7 +217,7 @@ export function PhotoUploader({
                 )}
                 <button
                   type="button"
-                  aria-label={`Remove ${photo.file.name}`}
+                  aria-label={`Remove ${photoLabel(photo)}`}
                   disabled={disabled}
                   onClick={() => removePhoto(photo.id)}
                   className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-full bg-black/75 text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bef264] disabled:pointer-events-none disabled:opacity-40"
@@ -218,16 +229,16 @@ export function PhotoUploader({
               <div className="flex items-center justify-between gap-2 px-2 py-2">
                 <div className="min-w-0">
                   <p className="truncate text-[11px] font-medium text-white/80">
-                    {photo.file.name}
+                    {photoLabel(photo)}
                   </p>
                   <p className="text-[10px] text-white/40">
-                    {formatBytes(photo.file.size)}
+                    {photo.file ? formatBytes(photo.file.size) : "Uploaded"}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    aria-label={`Move ${photo.file.name} earlier`}
+                    aria-label={`Move ${photoLabel(photo)} earlier`}
                     disabled={disabled || index === 0}
                     onClick={() => movePhoto(index, -1)}
                     className="inline-flex size-6 items-center justify-center rounded-md bg-white/10 text-white transition hover:bg-[#bef264] hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bef264] disabled:pointer-events-none disabled:opacity-30"
@@ -236,7 +247,7 @@ export function PhotoUploader({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Move ${photo.file.name} later`}
+                    aria-label={`Move ${photoLabel(photo)} later`}
                     disabled={disabled || index === photos.length - 1}
                     onClick={() => movePhoto(index, 1)}
                     className="inline-flex size-6 items-center justify-center rounded-md bg-white/10 text-white transition hover:bg-[#bef264] hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bef264] disabled:pointer-events-none disabled:opacity-30"

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getAdminGate } from "@/app/lib/admin";
-import EventCreationForm from "@/components/dashboard/event-creation-form";
+import EventForm from "@/components/dashboard/event-form";
 
 export const instant = false;
 
@@ -46,7 +46,7 @@ export default async function DashboardPage() {
           </p>
         </header>
 
-        <EventCreationForm />
+        <EventForm />
       </div>
     </div>
   );

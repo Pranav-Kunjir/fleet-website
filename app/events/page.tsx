@@ -11,12 +11,12 @@ import EventsFilter, {
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import { getBreadcrumbSchema } from "@/app/lib/structured-data";
 import {
+  currentTimeMs,
   formatEventDate,
   formatEventTimeRange,
   getPublicEvents,
   isEventPast,
   plainTextExcerpt,
-  todayInIndia,
 } from "@/app/lib/db-events";
 
 const EVENTS_PAGE_TITLE =
@@ -68,7 +68,8 @@ async function EventsListing() {
   await io();
 
   const events = await getPublicEvents();
-  const today = todayInIndia();
+  // "Past" flips as soon as the event's end time (Asia/Kolkata) has passed.
+  const nowMs = currentTimeMs();
 
   const cards: EventCardData[] = events.map((event) => ({
     slug: event.slug,
@@ -80,7 +81,7 @@ async function EventsListing() {
     locationName: event.locationName ?? "Pune",
     // Thumbnail = first photo in event_photos (jsonb array of public URLs).
     thumbnailUrl: event.photos[0] ?? null,
-    isPast: isEventPast(event.date, today),
+    isPast: isEventPast(event, nowMs),
     status: event.status,
   }));
 

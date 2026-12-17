@@ -7,6 +7,7 @@ import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
 import { JsonLd } from "@/components/seo/JsonLd";
 import DbEventDetail from "@/components/events/DbEventDetail";
+import EventGallery from "@/components/events/EventGallery";
 import {
   FLEET_EVENTS,
   getEventBySlug,
@@ -14,11 +15,12 @@ import {
   type FleetEventRecord,
 } from "@/app/lib/events";
 import {
+  currentTimeMs,
   getPublicEventBySlug,
   isEventPast,
   plainTextExcerpt,
-  todayInIndia,
 } from "@/app/lib/db-events";
+import { getCurrentAdmin } from "@/app/lib/auth";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import {
   getBreadcrumbSchema,
@@ -172,11 +174,18 @@ export default async function EventDetailPage({
     notFound();
   }
 
-  const today = todayInIndia();
-  const past = isEventPast(found.event.date, today);
+  // "Past" flips as soon as the event's end time (Asia/Kolkata) has passed.
+  const past = isEventPast(found.event, currentTimeMs());
+  // Admin controls are rendered only for accounts present in public.admins.
+  const isAdmin = Boolean(await getCurrentAdmin());
 
   return (
-    <DbEventDetail event={found.event} tiers={found.tiers} past={past} />
+    <DbEventDetail
+      event={found.event}
+      tiers={found.tiers}
+      past={past}
+      isAdmin={isAdmin}
+    />
   );
 }
 
@@ -275,22 +284,14 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
           </h1>
 
           {/* Event Hero Photograph */}
-          <div
-            style={{ backgroundColor: event.frameColor }}
-            className="p-2.5 sm:p-3.5 mb-8 sm:mb-10 shadow-[0_22px_60px_rgba(0,0,0,0.45)]"
-          >
-            <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#1a1a1a]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={event.imageSrc}
-                alt={event.imageAlt}
-                width={1400}
-                height={788}
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-full object-cover"
-              />
-            </div>
+          <div className="mb-8 sm:mb-10">
+            <EventGallery
+              photos={[event.imageSrc]}
+              eventName={event.name}
+              frameColor={event.frameColor}
+              past={expired}
+              priority
+            />
           </div>
 
           {/* Event Key Details + Description Grid */}

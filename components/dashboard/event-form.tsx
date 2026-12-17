@@ -45,8 +45,10 @@ import {
   type TicketTierDraft,
 } from "@/components/dashboard/ticket-tier-builder";
 import { compressImageToWebp } from "@/components/dashboard/image-utils";
-
-const EVENTS_BUCKET = "event_page_photos";
+import {
+  EVENT_PHOTO_BUCKET,
+  eventPhotoPathFromPublicUrl,
+} from "@/app/lib/event-photos";
 
 // Optional quick-pick suggestions; the field accepts any free text.
 const SPORT_SUGGESTIONS = ["Run", "Football", "Cricket", "Badminton", "Social"];
@@ -63,6 +65,35 @@ type EventStatus = (typeof STATUSES)[number]["value"];
 const DEFAULT_EVENT_CAP = "20";
 const DEFAULT_EVENT_STATUS: EventStatus = "published";
 const INITIAL_TIER_ID = "tier-1";
+
+export interface EventFormInitialTier {
+  id: string;
+  name: string;
+  description: string | null;
+  capacity: number;
+  price: number;
+}
+
+/** Everything the form needs to edit an existing public.events row. */
+export interface EventFormInitial {
+  id: string;
+  name: string;
+  slug: string;
+  sport: string;
+  description: string;
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  locationName: string | null;
+  mapUrl: string | null;
+  driveUrl: string | null;
+  capacity: number | null;
+  status: string;
+  /** Public URLs from events.event_photos, in display order. */
+  photos: string[];
+  /** Rows from public.ticket_tiers for this event. */
+  tiers: EventFormInitialTier[];
+}
 
 /** URL-safe slug: lowercase, accents stripped, runs of non-alphanumerics → "-". */
 export function slugify(value: string): string {
@@ -82,15 +113,32 @@ function toPgTime(value: string): string {
   return value.length === 5 ? `${value}:00` : value;
 }
 
-function describeEventInsertError(
+/** "07:00:00" → "07:00" for <input type="time">. */
+function toTimeInput(value: string | null | undefined): string {
+  if (!value) return "";
+  return value.length >= 5 ? value.slice(0, 5) : value;
+}
+
+function toInitialStatus(value: string | undefined): EventStatus {
+  return STATUSES.some((option) => option.value === value)
+    ? (value as EventStatus)
+    : DEFAULT_EVENT_STATUS;
+}
+
+function describeEventSaveError(
   error: { code?: string | null; message?: string | null } | null,
+  action: "create" | "update",
 ): string {
-  if (!error) return "The event could not be saved.";
+  if (!error) {
+    return action === "create"
+      ? "The event could not be saved."
+      : "The changes could not be saved.";
+  }
   if (error.code === "23505") {
     return "That event slug is already in use. Pick a different slug and try again.";
   }
   if (error.message?.toLowerCase().includes("row-level security")) {
-    return "This account is not allowed to create events (blocked by RLS). Ask the site owner to apply the events insert policy.";
+    return `This account is not allowed to ${action} events (blocked by RLS). Make sure your user is in public.admins and the event CMS SQL policies are applied.`;
   }
   return error.message ?? "The event could not be saved.";
 }
@@ -137,30 +185,55 @@ function FormSection({
   );
 }
 
-export default function EventCreationForm() {
-  // Event fields (mirror public.events columns 1:1)
-  const [eventName, setEventName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [slugTouched, setSlugTouched] = useState(false);
-  const [sport, setSport] = useState("");
-  const [description, setDescription] = useState("");
-  const [mdTab, setMdTab] = useState<MarkdownTab>("write");
-  const [eventDate, setEventDate] = useState("");
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
-  const [locationName, setLocationName] = useState("");
-  const [mapUrl, setMapUrl] = useState("");
-  const [driveUrl, setDriveUrl] = useState("");
-  const [cap, setCap] = useState(DEFAULT_EVENT_CAP);
-  const [status, setStatus] = useState<EventStatus>(DEFAULT_EVENT_STATUS);
+export default function EventForm({ initial }: { initial?: EventFormInitial }) {
+  const isEdit = Boolean(initial);
 
-  // Photos + ticket tiers
-  const [photos, setPhotos] = useState<PhotoItem[]>([]);
-  const [tiers, setTiers] = useState<TicketTierDraft[]>([
-    createInitialTier(INITIAL_TIER_ID),
-  ]);
-  const tierSeq = useRef(2);
+  // Event fields (mirror public.events columns 1:1)
+  const [eventName, setEventName] = useState(initial?.name ?? "");
+  const [slug, setSlug] = useState(initial?.slug ?? "");
+  const [slugTouched, setSlugTouched] = useState(Boolean(initial));
+  const [sport, setSport] = useState(initial?.sport ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [mdTab, setMdTab] = useState<MarkdownTab>("write");
+  const [eventDate, setEventDate] = useState(initial?.date ?? "");
+  const [startTime, setStartTime] = useState(toTimeInput(initial?.startTime));
+  const [endTime, setEndTime] = useState(toTimeInput(initial?.endTime));
+  const [locationName, setLocationName] = useState(
+    initial?.locationName ?? "",
+  );
+  const [mapUrl, setMapUrl] = useState(initial?.mapUrl ?? "");
+  const [driveUrl, setDriveUrl] = useState(initial?.driveUrl ?? "");
+  const [cap, setCap] = useState(
+    initial?.capacity != null ? String(initial.capacity) : DEFAULT_EVENT_CAP,
+  );
+  const [status, setStatus] = useState<EventStatus>(
+    toInitialStatus(initial?.status),
+  );
+
+  // Photos + ticket tiers. Saved photos have no `file`; newly picked ones do.
+  const [photos, setPhotos] = useState<PhotoItem[]>(() =>
+    (initial?.photos ?? []).map((url, index) => ({
+      id: `saved-${index}`,
+      previewUrl: url,
+    })),
+  );
+  const [tiers, setTiers] = useState<TicketTierDraft[]>(() =>
+    initial && initial.tiers.length > 0
+      ? initial.tiers.map((tier) => ({
+          id: tier.id,
+          ticket_name: tier.name,
+          ticket_description: tier.description ?? "",
+          ticket_cap: String(tier.capacity),
+          ticket_price: String(tier.price),
+        }))
+      : [createInitialTier(INITIAL_TIER_ID)],
+  );
+  const tierSeq = useRef(initial ? initial.tiers.length + 1 : 2);
   const nextTierId = () => `tier-${tierSeq.current++}`;
+
+  // Edit sessions keep a "last saved" baseline so repeated saves diff correctly
+  // (dropped photos, removed tiers, newly added tiers) without reloading.
+  const baselineRef = useRef<EventFormInitial | undefined>(initial);
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
@@ -176,8 +249,10 @@ export default function EventCreationForm() {
     setSlug(slugify(value));
   };
 
-  const resetForm = (photoSnapshot: PhotoItem[]) => {
-    photoSnapshot.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+  const resetCreateForm = (photoSnapshot: PhotoItem[]) => {
+    photoSnapshot.forEach((photo) => {
+      if (photo.file) URL.revokeObjectURL(photo.previewUrl);
+    });
 
     setEventName("");
     setSlug("");
@@ -251,134 +326,319 @@ export default function EventCreationForm() {
     const photosSnapshot = [...photos];
     const finalName = eventName.trim();
     const finalLocation = locationName.trim();
+    const baseline = baselineRef.current;
 
     setSubmitting(true);
-    setProgress(photosSnapshot.length > 0 ? "Preparing photos…" : "Publishing event…");
+    setProgress(
+      isEdit
+        ? "Saving changes…"
+        : photosSnapshot.length > 0
+          ? "Preparing photos…"
+          : "Publishing event…",
+    );
 
     const supabase = createClient();
+    const stamp = Date.now();
     const uploadedPaths: string[] = [];
-    let eventCreated = false;
+    let eventSaved = false;
 
     try {
-      // 1 — compress every photo in the browser and upload it to Supabase Storage
+      // 1 — compress + upload newly picked photos; keep saved URLs as they are
       const photoUrls: string[] = [];
-      if (photosSnapshot.length > 0) {
-        const stamp = Date.now();
-        for (let index = 0; index < photosSnapshot.length; index++) {
-          setProgress(
-            `Converting photo ${index + 1} of ${photosSnapshot.length} to WebP…`,
-          );
-          const webp = await compressImageToWebp(photosSnapshot[index].file);
+      for (let index = 0; index < photosSnapshot.length; index++) {
+        const item = photosSnapshot[index];
+        if (!item.file) {
+          photoUrls.push(item.previewUrl);
+          continue;
+        }
 
-          setProgress(
-            `Uploading photo ${index + 1} of ${photosSnapshot.length}…`,
-          );
-          const filePath = `${finalSlug}/${stamp}-${index}.webp`;
-          const { error: uploadError } = await supabase.storage
-            .from(EVENTS_BUCKET)
-            .upload(filePath, webp, {
-              contentType: "image/webp",
-              cacheControl: "31536000",
-              upsert: false,
-            });
+        setProgress(
+          `Converting photo ${index + 1} of ${photosSnapshot.length} to WebP…`,
+        );
+        const webp = await compressImageToWebp(item.file);
 
-          if (uploadError) {
+        setProgress(
+          `Uploading photo ${index + 1} of ${photosSnapshot.length}…`,
+        );
+        const filePath = `${finalSlug}/${stamp}-${index}.webp`;
+        const { error: uploadError } = await supabase.storage
+          .from(EVENT_PHOTO_BUCKET)
+          .upload(filePath, webp, {
+            contentType: "image/webp",
+            cacheControl: "31536000",
+            upsert: false,
+          });
+
+        if (uploadError) {
+          throw new Error(
+            `Photo ${index + 1} failed to upload: ${uploadError.message}`,
+          );
+        }
+
+        uploadedPaths.push(filePath);
+        const { data: publicUrlData } = supabase.storage
+          .from(EVENT_PHOTO_BUCKET)
+          .getPublicUrl(filePath);
+        photoUrls.push(publicUrlData.publicUrl);
+      }
+
+      // 2 — insert the event (create) or update it in place (edit)
+      const eventPayload = {
+        event_name: finalName,
+        event_slug: finalSlug,
+        event_sport: finalSport,
+        event_description: trimmedDescription,
+        event_date: eventDate,
+        event_start_time: toPgTime(startTime),
+        event_end_time: endTime ? toPgTime(endTime) : null,
+        event_location_name: finalLocation,
+        event_map_url: mapUrl.trim() || null,
+        event_drive: driveUrl.trim() || null,
+        event_cap: finalCap,
+        event_status: status,
+        event_photos: photoUrls,
+      };
+
+      let eventId: string;
+
+      if (isEdit && baseline) {
+        setProgress("Saving changes…");
+        const { data: updatedRow, error: updateError } = await supabase
+          .from("events")
+          .update(eventPayload)
+          .eq("id", baseline.id)
+          .select("id")
+          .single();
+
+        if (updateError || !updatedRow) {
+          throw new Error(describeEventSaveError(updateError, "update"));
+        }
+        eventId = updatedRow.id as string;
+        eventSaved = true;
+      } else {
+        setProgress("Publishing event…");
+        const { data: insertedEvent, error: eventError } = await supabase
+          .from("events")
+          .insert(eventPayload)
+          .select("id")
+          .single();
+
+        if (eventError || !insertedEvent) {
+          throw new Error(describeEventSaveError(eventError, "create"));
+        }
+        eventId = insertedEvent.id as string;
+        eventSaved = true;
+      }
+
+      // 3 — ticket tiers
+      setProgress("Saving ticket tiers…");
+      let syncedTiers: TicketTierDraft[];
+
+      if (isEdit && baseline) {
+        const existingIds = new Set(baseline.tiers.map((tier) => tier.id));
+        const keptIds = new Set<string>();
+        const updates: Array<{
+          id: string;
+          event_id: string;
+          ticket_name: string;
+          ticket_description: string | null;
+          ticket_cap: number;
+          ticket_price: number;
+        }> = [];
+        const inserts: TicketTierDraft[] = [];
+
+        for (const tier of tiersSnapshot) {
+          const values = {
+            ticket_name: tier.ticket_name.trim(),
+            ticket_description: tier.ticket_description.trim() || null,
+            ticket_cap: Number.parseInt(tier.ticket_cap, 10),
+            ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+          };
+          if (existingIds.has(tier.id)) {
+            keptIds.add(tier.id);
+            updates.push({ id: tier.id, event_id: eventId, ...values });
+          } else {
+            inserts.push(tier);
+          }
+        }
+
+        const removedIds = baseline.tiers
+          .filter((tier) => !keptIds.has(tier.id))
+          .map((tier) => tier.id);
+
+        if (updates.length > 0) {
+          const { error: updateTiersError } = await supabase
+            .from("ticket_tiers")
+            .upsert(updates, { onConflict: "id" });
+          if (updateTiersError) {
             throw new Error(
-              `Photo ${index + 1} failed to upload: ${uploadError.message}`,
+              `Ticket tiers could not be updated: ${updateTiersError.message}`,
             );
           }
-
-          uploadedPaths.push(filePath);
-          const { data: publicUrlData } = supabase.storage
-            .from(EVENTS_BUCKET)
-            .getPublicUrl(filePath);
-          photoUrls.push(publicUrlData.publicUrl);
         }
+
+        if (removedIds.length > 0) {
+          const { error: deleteTiersError } = await supabase
+            .from("ticket_tiers")
+            .delete()
+            .in("id", removedIds);
+          if (deleteTiersError) {
+            throw new Error(
+              `Removed ticket tiers could not be deleted: ${deleteTiersError.message}`,
+            );
+          }
+        }
+
+        const idByLocalId = new Map<string, string>();
+        for (const tier of inserts) {
+          const { data: insertedTier, error: insertTierError } = await supabase
+            .from("ticket_tiers")
+            .insert({
+              event_id: eventId,
+              ticket_name: tier.ticket_name.trim(),
+              ticket_description: tier.ticket_description.trim() || null,
+              ticket_cap: Number.parseInt(tier.ticket_cap, 10),
+              ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+            })
+            .select("id")
+            .single();
+
+          if (insertTierError || !insertedTier) {
+            throw new Error(
+              `A new ticket tier could not be saved: ${insertTierError?.message ?? "unknown error"}`,
+            );
+          }
+          idByLocalId.set(tier.id, insertedTier.id as string);
+        }
+
+        syncedTiers = tiersSnapshot.map((tier) => ({
+          ...tier,
+          id: idByLocalId.get(tier.id) ?? tier.id,
+        }));
+      } else {
+        const tierRows = tiersSnapshot.map((tier) => ({
+          event_id: eventId,
+          ticket_name: tier.ticket_name.trim(),
+          ticket_description: tier.ticket_description.trim() || null,
+          ticket_cap: Number.parseInt(tier.ticket_cap, 10),
+          ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+        }));
+
+        const { error: tiersError } = await supabase
+          .from("ticket_tiers")
+          .insert(tierRows);
+
+        if (tiersError) {
+          // Roll back the new event so we never leave a half-created listing.
+          await supabase.from("events").delete().eq("id", eventId);
+          eventSaved = false;
+          throw new Error(
+            `Ticket tiers could not be saved, so the event was rolled back: ${tiersError.message}`,
+          );
+        }
+
+        syncedTiers = tiersSnapshot;
       }
 
-      // 2 — insert the event row and read back its id
-      setProgress("Saving event…");
-      const { data: insertedEvent, error: eventError } = await supabase
-        .from("events")
-        .insert({
-          event_name: finalName,
-          event_slug: finalSlug,
-          event_sport: finalSport,
-          event_description: trimmedDescription,
-          event_date: eventDate,
-          event_start_time: toPgTime(startTime),
-          event_end_time: endTime ? toPgTime(endTime) : null,
-          event_location_name: finalLocation,
-          event_map_url: mapUrl.trim() || null,
-          event_drive: driveUrl.trim() || null,
-          event_cap: finalCap,
-          event_status: status,
-          event_photos: photoUrls,
-        })
-        .select("id")
-        .single();
-
-      if (eventError || !insertedEvent) {
-        throw new Error(describeEventInsertError(eventError));
-      }
-
-      const eventId = insertedEvent.id as string;
-      eventCreated = true;
-
-      // 3 — bulk insert every configured ticket tier
-      setProgress("Saving ticket tiers…");
-      const tierRows = tiersSnapshot.map((tier) => ({
-        event_id: eventId,
-        ticket_name: tier.ticket_name.trim(),
-        ticket_description: tier.ticket_description.trim() || null,
-        ticket_cap: Number.parseInt(tier.ticket_cap, 10),
-        ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
-      }));
-
-      const { error: tiersError } = await supabase
-        .from("ticket_tiers")
-        .insert(tierRows);
-
-      if (tiersError) {
-        // Roll back the event so we never leave a half-created listing behind.
-        await supabase.from("events").delete().eq("id", eventId);
-        eventCreated = false;
-        throw new Error(
-          `Ticket tiers could not be saved, so the event was rolled back: ${tiersError.message}`,
-        );
-      }
-
-      // 4 — success: toast with a direct link, then reset everything
+      // 4 — success
       const href = `/events/${finalSlug}`;
-      toast.success(
-        <span>
-          Event published —{" "}
-          <a
-            href={href}
-            className="font-semibold text-[#bef264] underline underline-offset-2 hover:text-[#d9f99d]"
-          >
-            {href}
-          </a>
-        </span>,
-        {
-          description: `${tierRows.length} ticket tier${tierRows.length === 1 ? "" : "s"} created${
-            photoUrls.length > 0
-              ? ` · ${photoUrls.length} photo${photoUrls.length === 1 ? "" : "s"} uploaded`
-              : ""
-          }.`,
-        },
-      );
 
-      resetForm(photosSnapshot);
+      if (isEdit && baseline) {
+        // Remove photos that were dropped from the gallery (best effort).
+        const removedPhotoPaths = baseline.photos
+          .filter((url) => !photoUrls.includes(url))
+          .map(eventPhotoPathFromPublicUrl)
+          .filter((path): path is string => Boolean(path));
+        if (removedPhotoPaths.length > 0) {
+          await supabase.storage
+            .from(EVENT_PHOTO_BUCKET)
+            .remove(removedPhotoPaths);
+        }
+
+        // Swap local previews for the freshly uploaded remote URLs.
+        photosSnapshot.forEach((photo) => {
+          if (photo.file) URL.revokeObjectURL(photo.previewUrl);
+        });
+        setPhotos(
+          photoUrls.map((url, index) => ({
+            id: `saved-${stamp}-${index}`,
+            previewUrl: url,
+          })),
+        );
+        setTiers(syncedTiers);
+
+        baselineRef.current = {
+          id: baseline.id,
+          name: finalName,
+          slug: finalSlug,
+          sport: finalSport,
+          description: trimmedDescription,
+          date: eventDate,
+          startTime: toPgTime(startTime),
+          endTime: endTime ? toPgTime(endTime) : null,
+          locationName: finalLocation,
+          mapUrl: mapUrl.trim() || null,
+          driveUrl: driveUrl.trim() || null,
+          capacity: finalCap,
+          status,
+          photos: photoUrls,
+          tiers: syncedTiers.map((tier) => ({
+            id: tier.id,
+            name: tier.ticket_name.trim(),
+            description: tier.ticket_description.trim() || null,
+            capacity: Number.parseInt(tier.ticket_cap, 10),
+            price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+          })),
+        };
+
+        toast.success(
+          <span>
+            Event updated —{" "}
+            <a
+              href={href}
+              className="font-semibold text-[#bef264] underline underline-offset-2 hover:text-[#d9f99d]"
+            >
+              {href}
+            </a>
+          </span>,
+          {
+            description:
+              "Changes are live on the event page. Ticket reservations are preserved.",
+          },
+        );
+      } else {
+        toast.success(
+          <span>
+            Event published —{" "}
+            <a
+              href={href}
+              className="font-semibold text-[#bef264] underline underline-offset-2 hover:text-[#d9f99d]"
+            >
+              {href}
+            </a>
+          </span>,
+          {
+            description: `${syncedTiers.length} ticket tier${syncedTiers.length === 1 ? "" : "s"} created${
+              photoUrls.length > 0
+                ? ` · ${photoUrls.length} photo${photoUrls.length === 1 ? "" : "s"} in gallery`
+                : ""
+            }.`,
+          },
+        );
+
+        resetCreateForm(photosSnapshot);
+      }
     } catch (error) {
-      // If the event never made it into the database, remove orphaned uploads.
-      if (!eventCreated && uploadedPaths.length > 0) {
-        await supabase.storage.from(EVENTS_BUCKET).remove(uploadedPaths);
+      // Remove uploads that no saved event row references.
+      if (!eventSaved && uploadedPaths.length > 0) {
+        await supabase.storage.from(EVENT_PHOTO_BUCKET).remove(uploadedPaths);
       }
       toast.error(
         error instanceof Error
           ? error.message
-          : "Something went wrong while creating the event.",
+          : isEdit
+            ? "Something went wrong while updating the event."
+            : "Something went wrong while creating the event.",
       );
     } finally {
       setSubmitting(false);
@@ -458,8 +718,9 @@ export default function EventCreationForm() {
                   />
                 </div>
                 <p className="text-xs text-white/40">
-                  Auto-generated from the event name — edit it to customise the
-                  URL. Lowercase letters, numbers and hyphens only.
+                  {isEdit
+                    ? "Changing the slug changes the live URL — old links will stop working."
+                    : "Auto-generated from the event name — edit it to customise the URL. Lowercase letters, numbers and hyphens only."}
                 </p>
               </div>
 
@@ -567,6 +828,10 @@ export default function EventCreationForm() {
                   onChange={(e) => setEndTime(e.target.value)}
                   className={`${fieldClass} [color-scheme:dark]`}
                 />
+                <p className="text-xs text-white/40">
+                  The event flips to Past on /events right after this time
+                  (Asia/Kolkata).
+                </p>
               </div>
             </div>
 
@@ -720,7 +985,7 @@ export default function EventCreationForm() {
           <FormSection
             step="05"
             title="Ticket tiers"
-            description="Every tier here is inserted into public.ticket_tiers against the new event."
+            description="Every tier here is saved to public.ticket_tiers for this event."
             icon={<Ticket className="size-4" aria-hidden="true" />}
           >
             <TicketTierBuilder
@@ -736,7 +1001,9 @@ export default function EventCreationForm() {
         <div className="flex flex-col gap-4 rounded-2xl border border-[#bef264]/25 bg-[#bef264]/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white">
-              Publishing creates everything in one go
+              {isEdit
+                ? "Saving updates the live event page"
+                : "Publishing creates everything in one go"}
             </p>
             <p
               className="mt-0.5 text-xs text-white/55"
@@ -759,7 +1026,13 @@ export default function EventCreationForm() {
             ) : (
               <Send className="size-4" aria-hidden="true" />
             )}
-            {submitting ? "Publishing…" : "Publish Event"}
+            {submitting
+              ? isEdit
+                ? "Saving…"
+                : "Publishing…"
+              : isEdit
+                ? "Save Changes"
+                : "Publish Event"}
           </Button>
         </div>
       </form>

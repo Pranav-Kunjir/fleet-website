@@ -1,8 +1,32 @@
+import { io } from "next/cache";
 import { cookies } from "next/headers";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
 
 /** Statuses that are safe to show on the public site. Drafts never are. */
 export const PUBLIC_EVENT_STATUSES = ["published", "sold_out", "completed"] as const;
+
+/**
+ * Cookie-less Supabase client for public reads (event list, event page,
+ * ticket tiers). It never attaches the viewer's session, so supabase-js does
+ * not touch auth-js session-expiry checks and never calls Date.now() during
+ * metadata/prerender passes — which kept tripping Cache Components' unstable
+ * value check whenever a signed-in admin opened an event page. Queries run as
+ * the `anon` role and rely on the public read RLS policies.
+ */
+function createPublicClient() {
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    },
+  );
+}
 
 const EVENT_COLUMNS =
   "id, event_name, event_slug, event_sport, event_description, event_date, event_start_time, event_end_time, event_location_name, event_map_url, event_drive, event_cap, event_status, event_photos, created_at";
@@ -122,7 +146,7 @@ function mapTierRow(row: DbTicketTierRow): DbTicketTier {
  * them read drafts) still only sees published-family events on the public page.
  */
 export async function getPublicEvents(): Promise<DbEvent[]> {
-  const supabase = createClient(await cookies());
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("events")
     .select(EVENT_COLUMNS)
@@ -144,7 +168,7 @@ export async function getPublicEvents(): Promise<DbEvent[]> {
 export async function getPublicEventBySlug(
   slug: string,
 ): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> {
-  const supabase = createClient(await cookies());
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("events")
     .select(EVENT_COLUMNS)
@@ -179,6 +203,51 @@ export async function getPublicEventBySlug(
   return { event, tiers };
 }
 
+/**
+ * Admin edit page data source: reads an event by id regardless of status (the
+ * dashboard layout + page have already verified `public.admins`, and RLS lets
+ * admins read every row anyway).
+ */
+export async function getAdminEventById(
+  id: string,
+): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> {
+  // Admin-only read (dashboard edit page); io() keeps the cookie-bound client
+  // and its auth Date.now() checks out of any prerender pass.
+  await io();
+  const supabase = createClient(await cookies());
+  const { data, error } = await supabase
+    .from("events")
+    .select(EVENT_COLUMNS)
+    .eq("id", id)
+    .limit(1);
+
+  if (error) {
+    console.error(`[events] Could not load event ${id}: ${error.message}`);
+    return null;
+  }
+
+  const row = ((data ?? []) as DbEventRow[])[0];
+  if (!row) return null;
+
+  const event = mapEventRow(row);
+
+  const { data: tierData, error: tierError } = await supabase
+    .from("ticket_tiers")
+    .select(TIER_COLUMNS)
+    .eq("event_id", event.id)
+    .order("ticket_price", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (tierError) {
+    console.error(
+      `[events] Could not load ticket tiers for event ${id}: ${tierError.message}`,
+    );
+  }
+
+  const tiers = ((tierData ?? []) as DbTicketTierRow[]).map(mapTierRow);
+  return { event, tiers };
+}
+
 /* -------------------------------------------------------------------------- */
 /* Formatting helpers                                                         */
 /* -------------------------------------------------------------------------- */
@@ -191,20 +260,44 @@ const DATE_FORMATTER = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",
 });
 
-/** Today's date in Pune (Asia/Kolkata) as YYYY-MM-DD. */
-export function todayInIndia(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date());
+interface EventTiming {
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  status?: string | null;
 }
 
-/** True once the event date is strictly before today (today still counts as upcoming). */
-export function isEventPast(eventDate: string, today: string): boolean {
-  if (!eventDate) return false;
-  return eventDate < today;
+/**
+ * Request-time clock for the events pages. Kept in this server data module (not
+ * inline in a component) because React's purity lint flags direct Date.now()
+ * calls during render; pages call this only after `await io()`.
+ */
+export function currentTimeMs(): number {
+  return Date.now();
+}
+
+/**
+ * Epoch milliseconds when the event ends in Pune (Asia/Kolkata, UTC+05:30).
+ * Uses event_end_time; falls back to event_start_time when no end time is set,
+ * and to 23:59:59 when neither time exists (so a date-only event stays upcoming
+ * for the whole day).
+ */
+export function eventEndsAtMs(event: EventTiming): number | null {
+  if (!event.date) return null;
+  const time = event.endTime ?? event.startTime ?? "23:59:59";
+  const endsAt = Date.parse(`${event.date}T${time}+05:30`);
+  return Number.isNaN(endsAt) ? null : endsAt;
+}
+
+/**
+ * An event is "past" once the current instant is past its end time in Pune.
+ * `status === "completed"` is also treated as past immediately.
+ */
+export function isEventPast(event: EventTiming, nowMs: number): boolean {
+  if (event.status === "completed") return true;
+  const endsAt = eventEndsAtMs(event);
+  if (endsAt === null) return false;
+  return nowMs > endsAt;
 }
 
 export function formatEventDate(eventDate: string): string {

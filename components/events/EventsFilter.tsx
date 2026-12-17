@@ -12,18 +12,26 @@ export interface EventCardData {
   timeDisplay: string;
   locationName: string;
   thumbnailUrl: string | null;
+  /** True once the event's end time (Asia/Kolkata) has passed, or status = completed. */
   isPast: boolean;
   status: string;
 }
 
 type Filter = "all" | "upcoming" | "past";
 
-function badgeFor(event: EventCardData): { label: string; className: string } {
+/**
+ * Top-left status chip. Past events get the dedicated top-right PAST banner
+ * instead, so only completed ones keep an extra chip here.
+ */
+function statusChipFor(event: EventCardData): {
+  label: string;
+  className: string;
+} | null {
   if (event.isPast) {
-    return {
-      label: event.status === "completed" ? "Completed" : "Past Event",
-      className: "bg-white/15 text-white/80",
-    };
+    if (event.status === "completed") {
+      return { label: "Completed", className: "bg-white/15 text-white/80" };
+    }
+    return null;
   }
   if (event.status === "sold_out") {
     return { label: "Sold Out", className: "bg-[#F5F3EF] text-[#0d0a12]" };
@@ -32,21 +40,22 @@ function badgeFor(event: EventCardData): { label: string; className: string } {
 }
 
 function EventCard({ event }: { event: EventCardData }) {
-  const badge = badgeFor(event);
+  const chip = statusChipFor(event);
   const href = `/events/${event.slug}`;
 
   return (
-    <article className="group flex flex-col overflow-hidden border border-white/10 bg-[#16131d] transition-colors hover:border-[#FF4438]/60">
-      <Link
-        href={href}
-        aria-label={`View ${event.name}`}
-        className="relative block aspect-[16/10] w-full overflow-hidden bg-[#1a1a1a]"
-      >
+    // The whole card is one link: tapping anywhere on mobile opens the event.
+    <Link
+      href={href}
+      aria-label={`View ${event.name} event details`}
+      className="group flex h-full flex-col overflow-hidden border border-white/10 bg-[#16131d] transition-colors hover:border-[#FF4438]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4438] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0a12] active:border-[#FF4438]"
+    >
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#1a1a1a]">
         {event.thumbnailUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={event.thumbnailUrl}
-            alt={`${event.name} event photo`}
+            alt=""
             width={700}
             height={438}
             loading="lazy"
@@ -64,30 +73,35 @@ function EventCard({ event }: { event: EventCardData }) {
           </div>
         )}
 
-        <div className="absolute left-3 top-3 flex items-center gap-2">
+        {/* Top-left: sport (+ status chip for non-past / completed events) */}
+        <div className="absolute left-3 top-3 flex max-w-[calc(100%-5.5rem)] flex-wrap items-center gap-2">
           <span className="border border-white/15 bg-[#0d0a12]/90 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#F5F3EF]">
             {event.sport}
           </span>
-          <span
-            className={`px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider ${badge.className}`}
-          >
-            {badge.label}
-          </span>
+          {chip && (
+            <span
+              className={`px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider ${chip.className}`}
+            >
+              {chip.label}
+            </span>
+          )}
         </div>
-      </Link>
+
+        {/* Top-right: small PAST banner once the end time has passed */}
+        {event.isPast && (
+          <span className="absolute right-3 top-3 border border-white/25 bg-[#0d0a12]/90 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/85">
+            Past
+          </span>
+        )}
+      </div>
 
       <div className="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
         <div>
           <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#FF4438]">
             {event.dateDisplay} · {event.locationName}
           </p>
-          <h3 className="mb-2.5 font-sans text-[22px] font-black uppercase leading-[1.02] tracking-[-0.03em] text-[#F5F3EF] sm:text-[26px]">
-            <Link
-              href={href}
-              className="transition-colors hover:text-[#FF4438]"
-            >
-              {event.name}
-            </Link>
+          <h3 className="mb-2.5 font-sans text-[22px] font-black uppercase leading-[1.02] tracking-[-0.03em] text-[#F5F3EF] transition-colors group-hover:text-[#FF4438] sm:text-[26px]">
+            {event.name}
           </h3>
           <p className="line-clamp-3 text-[14px] leading-[1.6] text-white/75">
             {event.description}
@@ -96,15 +110,12 @@ function EventCard({ event }: { event: EventCardData }) {
 
         <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3 text-[12px] font-extrabold uppercase tracking-tight">
           <span className="truncate text-white/60">{event.timeDisplay}</span>
-          <Link
-            href={href}
-            className="shrink-0 text-[#FF4438] transition-colors hover:text-white"
-          >
+          <span className="shrink-0 text-[#FF4438] transition-colors group-hover:text-white">
             Event Details →
-          </Link>
+          </span>
         </div>
       </div>
-    </article>
+    </Link>
   );
 }
 
@@ -132,46 +143,44 @@ export default function EventsFilter({ events }: { events: EventCardData[] }) {
   return (
     <div className="space-y-8">
       {/* Filter bar */}
-      <div className="flex flex-col gap-4 border-b border-white/15 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div
-            role="group"
-            aria-label="Filter events by date"
-            className="flex flex-wrap items-center gap-2"
-          >
-            {tabs.map((tab) => {
-              const isActive = filter === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => setFilter(tab.value)}
-                  className={`inline-flex items-center gap-2 border px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[-0.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4438]/70 ${
+      <div className="border-b border-white/15 pb-6">
+        <div
+          role="group"
+          aria-label="Filter events by date"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {tabs.map((tab) => {
+            const isActive = filter === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setFilter(tab.value)}
+                className={`inline-flex min-h-[42px] items-center gap-2 border px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[-0.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4438]/70 ${
+                  isActive
+                    ? "border-[#FF4438] bg-[#FF4438] text-white"
+                    : "border-white/15 bg-[#16131d] text-white/70 hover:border-white/35 hover:text-white"
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`min-w-[20px] px-1.5 py-0.5 text-center text-[10px] font-extrabold tabular-nums ${
                     isActive
-                      ? "border-[#FF4438] bg-[#FF4438] text-white"
-                      : "border-white/15 bg-[#16131d] text-white/70 hover:border-white/35 hover:text-white"
+                      ? "bg-white/20 text-white"
+                      : "bg-white/10 text-white/70"
                   }`}
                 >
-                  {tab.label}
-                  <span
-                    className={`min-w-[20px] px-1.5 py-0.5 text-center text-[10px] font-extrabold tabular-nums ${
-                      isActive
-                        ? "bg-white/20 text-white"
-                        : "bg-white/10 text-white/70"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-3 text-[12px] uppercase tracking-wider text-white/45">
-            Newest first · {events.length} event{events.length === 1 ? "" : "s"}{" "}
-            · {upcoming.length} upcoming · {past.length} past
-          </p>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
+        <p className="mt-3 text-[12px] uppercase tracking-wider text-white/45">
+          Newest first · {events.length} event{events.length === 1 ? "" : "s"}{" "}
+          · {upcoming.length} upcoming · {past.length} past
+        </p>
       </div>
 
       {/* Results */}
@@ -192,7 +201,7 @@ export default function EventsFilter({ events }: { events: EventCardData[] }) {
           <button
             type="button"
             onClick={() => setFilter("all")}
-            className="inline-flex items-center border border-[#FF4438] bg-[#FF4438] px-5 py-2.5 text-[11px] font-extrabold uppercase tracking-[-0.01em] text-white transition-colors hover:bg-[#e63a2f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="inline-flex min-h-[42px] items-center border border-[#FF4438] bg-[#FF4438] px-5 py-2.5 text-[11px] font-extrabold uppercase tracking-[-0.01em] text-white transition-colors hover:bg-[#e63a2f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
             Show all events
           </button>
