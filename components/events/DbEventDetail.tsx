@@ -7,12 +7,12 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { MarkdownContent } from "@/components/markdown-content";
 import DeleteEventButton from "@/components/events/DeleteEventButton";
 import EventGallery from "@/components/events/EventGallery";
+import TicketPurchaseSection from "@/components/events/TicketPurchaseSection";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import { getBreadcrumbSchema } from "@/app/lib/structured-data";
 import {
   formatEventDate,
   formatEventTimeRange,
-  formatPriceInr,
   markdownToPlainText,
   type DbEvent,
   type DbTicketTier,
@@ -227,59 +227,18 @@ export default function DbEventDetail({
               </section>
 
               {tiers.length > 0 && (
-                <section aria-labelledby="event-tickets-heading">
-                  <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                    <h2
-                      id="event-tickets-heading"
-                      className="font-sans text-[20px] font-black uppercase tracking-[-0.03em] text-[#F5F3EF] sm:text-[24px]"
-                    >
-                      Tickets
-                    </h2>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-white/45">
-                      {tiers.length} tier{tiers.length === 1 ? "" : "s"}
-                    </span>
-                  </div>
-
-                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {tiers.map((tier) => {
-                      const remaining = Math.max(
-                        0,
-                        tier.capacity - tier.reservedCount,
-                      );
-                      return (
-                        <li
-                          key={tier.id}
-                          className="flex flex-col gap-1.5 border border-white/10 bg-[#16131d] p-4"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <h3 className="font-sans text-[16px] font-black uppercase leading-tight tracking-[-0.02em] text-[#F5F3EF]">
-                              {tier.name}
-                            </h3>
-                            <span
-                              className={`shrink-0 px-2 py-0.5 text-[12px] font-extrabold uppercase tracking-tight ${
-                                tier.price > 0
-                                  ? "bg-[#FF4438] text-white"
-                                  : "bg-white/10 text-[#F5F3EF]"
-                              }`}
-                            >
-                              {formatPriceInr(tier.price)}
-                            </span>
-                          </div>
-                          {tier.description && (
-                            <p className="text-[13.5px] leading-relaxed text-white/70">
-                              {tier.description}
-                            </p>
-                          )}
-                          <p className="mt-auto pt-1.5 text-[11px] font-bold uppercase tracking-wider text-white/50">
-                            {remaining > 0
-                              ? `${remaining} of ${tier.capacity} spots left`
-                              : "Sold out"}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
+                <TicketPurchaseSection
+                  event={{ id: event.id, slug: event.slug, name: event.name }}
+                  tiers={tiers.map((tier) => ({
+                    id: tier.id,
+                    name: tier.name,
+                    description: tier.description,
+                    capacity: tier.capacity,
+                    price: tier.price,
+                    spotsLeft: tier.spotsLeft,
+                  }))}
+                  canPurchase={!past && event.status === "published"}
+                />
               )}
 
               <section
