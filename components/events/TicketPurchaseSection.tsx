@@ -246,8 +246,15 @@ export default function TicketPurchaseSection({
       await supabase.rpc("release_ticket_hold", {
         p_registration_id: hold.registrationId,
       });
+      // Bust the cached public event page so the freed seat shows immediately.
+      await fetch("/api/revalidate-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registration_id: hold.registrationId }),
+      });
     } catch {
-      // Best effort — the hold will expire on its own after 10 minutes.
+      // Best effort — the hold expires on its own after 10 minutes and the
+      // cached page refreshes within its short lifetime.
     }
   };
 
@@ -534,7 +541,9 @@ export default function TicketPurchaseSection({
             : tier.price * 100,
       };
       setPending(hold);
-      router.refresh();
+      // /api/create-order revalidates the "event-pages" cache server-side as
+      // soon as it reads this pending hold; the page refreshes when checkout
+      // finishes/cancels (avoiding an extra refresh before the modal opens).
       await startCheckout(hold, {
         name: cleanName,
         email: cleanEmail,

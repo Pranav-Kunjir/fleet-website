@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { io } from "next/cache";
+import { cacheLife, cacheTag, io } from "next/cache";
 import { cookies } from "next/headers";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
@@ -162,7 +162,13 @@ function mapTierRow(row: DbTicketTierRow): DbTicketTier {
  * `event_status` is filtered explicitly so a signed-in admin (whose RLS lets
  * them read drafts) still only sees published-family events on the public page.
  */
-export async function getPublicEvents(): Promise<DbEvent[]> {
+async function loadPublicEvents(): Promise<DbEvent[]> {
+  "use cache";
+  // Served from cache; background refresh after 60s, hard expiry 5 min.
+  // Invalidated immediately by revalidateTag("event-pages", { expire: 0 }).
+  cacheLife({ stale: 20, revalidate: 60, expire: 300 });
+  cacheTag("event-pages", "events-list");
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("events")
@@ -181,82 +187,136 @@ export async function getPublicEvents(): Promise<DbEvent[]> {
     .filter((event) => event.slug.length > 0);
 }
 
+export const getPublicEvents = cache((): Promise<DbEvent[]> =>
+  loadPublicEvents(),
+);
+
+interface PublicEventRpcTierRow extends DbTicketTierRow {
+  spots_left?: number | string | null;
+}
+
+interface PublicEventRpcPayload {
+  event?: DbEventRow | null;
+  tiers?: PublicEventRpcTierRow[] | null;
+}
+
 /**
  * One public event by slug plus its ticket tiers (empty when none/RLS hidden).
  *
- * Wrapped in React `cache()` so `generateMetadata()` and the page component
- * share a single fetch per request instead of hitting Supabase twice.
- * The event + tiers come back in one embedded query; availability is a second
- * call (only when the event has tiers), so the page needs 2 round trips
- * instead of 6 sequential ones.
+ * Speed layers:
+ *  1. `get_public_event_page` RPC returns event + tiers + live spots in ONE
+ *     Supabase round trip (falls back to 2 calls until that migration is run).
+ *  2. `"use cache"` + `cacheLife` serves hot requests from Next's cache, so
+ *     repeat views/prefetches skip the database entirely.
+ *  3. Tagged `event-pages`; invalidated with revalidateTag(..., { expire: 0 })
+ *     from purchase routes + /api/revalidate-event after admin changes.
+ *
+ * Wrapped in React `cache()` too so generateMetadata() and the page component
+ * share a single call inside the same request.
  */
+async function loadPublicEventBySlug(
+  slug: string,
+): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> {
+  "use cache";
+  cacheLife({ stale: 20, revalidate: 30, expire: 120 });
+  cacheTag("event-pages", `event:${slug}`);
+
+  const supabase = createPublicClient();
+
+  // Preferred: one round trip for event + tiers + live availability.
+  const { data: rpcData, error: rpcError } = await supabase.rpc(
+    "get_public_event_page",
+    { p_slug: slug },
+  );
+
+  if (!rpcError) {
+    const raw = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+    const payload = raw as PublicEventRpcPayload | null;
+    if (!payload?.event) return null;
+
+    const event = mapEventRow(payload.event);
+    const tiers = (payload.tiers ?? []).map((row) => ({
+      ...mapTierRow(row),
+      spotsLeft: Math.max(0, Number(row.spots_left ?? 0) || 0),
+    }));
+    return { event, tiers };
+  }
+
+  const missingRpc =
+    rpcError.code === "PGRST202" ||
+    rpcError.message.includes("Could not find the function");
+
+  if (!missingRpc) {
+    console.warn(
+      `[events] get_public_event_page failed, using fallback queries: ${rpcError.message}`,
+    );
+  }
+
+  // Fallback (migration not applied yet): embedded event+tiers, then RPC.
+  const { data, error } = await supabase
+    .from("events")
+    .select(PUBLIC_EVENT_DETAIL_COLUMNS)
+    .eq("event_slug", slug)
+    .in("event_status", [...PUBLIC_EVENT_STATUSES])
+    .limit(1);
+
+  if (error) {
+    console.error(`[events] Could not load event "${slug}": ${error.message}`);
+    return null;
+  }
+
+  type DbEventDetailRow = DbEventRow & {
+    ticket_tiers?: DbTicketTierRow[] | null;
+  };
+
+  const row = ((data ?? []) as DbEventDetailRow[])[0];
+  if (!row) return null;
+
+  const event = mapEventRow(row);
+  const tierRows = [...(row.ticket_tiers ?? [])].sort(
+    (a, b) =>
+      (a.ticket_price ?? 0) - (b.ticket_price ?? 0) ||
+      (a.created_at ?? "").localeCompare(b.created_at ?? ""),
+  );
+  const tiers = tierRows.map(mapTierRow);
+  if (tiers.length === 0) return { event, tiers };
+
+  const { data: availability, error: availabilityError } = await supabase.rpc(
+    "get_event_availability",
+    { p_event_id: event.id },
+  );
+
+  if (availabilityError) {
+    console.warn(
+      `[events] get_event_availability unavailable, using reserved_count fallback: ${availabilityError.message}`,
+    );
+    return { event, tiers };
+  }
+
+  const spotsByTicket = new Map<string, number>();
+  for (const item of (availability ?? []) as Array<{
+    ticket_id: string;
+    spots_left: number | string;
+  }>) {
+    spotsByTicket.set(
+      item.ticket_id,
+      Math.max(0, Number(item.spots_left) || 0),
+    );
+  }
+
+  return {
+    event,
+    tiers: tiers.map((tier) =>
+      spotsByTicket.has(tier.id)
+        ? { ...tier, spotsLeft: spotsByTicket.get(tier.id) ?? tier.spotsLeft }
+        : tier,
+    ),
+  };
+}
+
 export const getPublicEventBySlug = cache(
-  async (
-    slug: string,
-  ): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> => {
-    const supabase = createPublicClient();
-    const { data, error } = await supabase
-      .from("events")
-      .select(PUBLIC_EVENT_DETAIL_COLUMNS)
-      .eq("event_slug", slug)
-      .in("event_status", [...PUBLIC_EVENT_STATUSES])
-      .limit(1);
-
-    if (error) {
-      console.error(`[events] Could not load event "${slug}": ${error.message}`);
-      return null;
-    }
-
-    type DbEventDetailRow = DbEventRow & {
-      ticket_tiers?: DbTicketTierRow[] | null;
-    };
-
-    const row = ((data ?? []) as DbEventDetailRow[])[0];
-    if (!row) return null;
-
-    const event = mapEventRow(row);
-    const tierRows = [...(row.ticket_tiers ?? [])].sort(
-      (a, b) =>
-        (a.ticket_price ?? 0) - (b.ticket_price ?? 0) ||
-        (a.created_at ?? "").localeCompare(b.created_at ?? ""),
-    );
-    const tiers = tierRows.map(mapTierRow);
-    if (tiers.length === 0) return { event, tiers };
-
-    // Live seats left: counts confirmed bookings + unexpired pending holds.
-    // Falls back to capacity − reserved_count if the SQL migration isn't applied.
-    const { data: availability, error: availabilityError } = await supabase.rpc(
-      "get_event_availability",
-      { p_event_id: event.id },
-    );
-
-    if (availabilityError) {
-      console.warn(
-        `[events] get_event_availability unavailable, using reserved_count fallback: ${availabilityError.message}`,
-      );
-      return { event, tiers };
-    }
-
-    const spotsByTicket = new Map<string, number>();
-    for (const item of (availability ?? []) as Array<{
-      ticket_id: string;
-      spots_left: number | string;
-    }>) {
-      spotsByTicket.set(
-        item.ticket_id,
-        Math.max(0, Number(item.spots_left) || 0),
-      );
-    }
-
-    return {
-      event,
-      tiers: tiers.map((tier) =>
-        spotsByTicket.has(tier.id)
-          ? { ...tier, spotsLeft: spotsByTicket.get(tier.id) ?? tier.spotsLeft }
-          : tier,
-      ),
-    };
-  },
+  (slug: string): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> =>
+    loadPublicEventBySlug(slug),
 );
 
 /**

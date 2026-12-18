@@ -66,6 +66,22 @@ const DEFAULT_EVENT_CAP = "20";
 const DEFAULT_EVENT_STATUS: EventStatus = "published";
 const INITIAL_TIER_ID = "tier-1";
 
+/**
+ * Busts the `"use cache"` entry for public event pages after an admin saves or
+ * deletes an event. The admin session cookie authorises /api/revalidate-event.
+ */
+async function invalidateEventPagesCache(): Promise<void> {
+  try {
+    await fetch("/api/revalidate-event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+  } catch {
+    // Best effort — the cache also refreshes on its own short schedule.
+  }
+}
+
 export interface EventFormInitialTier {
   id: string;
   name: string;
@@ -540,7 +556,10 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
         syncedTiers = tiersSnapshot;
       }
 
-      // 4 — success
+      // 4 — success. Drop the cached public event page + /events list so the
+      // new/updated event (and any changed slug/tiers) shows immediately.
+      await invalidateEventPagesCache();
+
       const href = `/events/${finalSlug}`;
 
       if (isEdit && baseline) {

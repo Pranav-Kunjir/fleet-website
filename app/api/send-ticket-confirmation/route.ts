@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { sendTicketConfirmationEmail } from "@/app/lib/ticket-email";
 
 interface SendTicketConfirmationBody {
@@ -38,6 +39,10 @@ export async function POST(request: Request) {
   }
 
   const result = await sendTicketConfirmationEmail(registrationId);
+
+  // Free tickets are confirmed the moment reserve_ticket inserts them (no
+  // verify-payment call), so bust the cached event page/list here too.
+  revalidateTag("event-pages", { expire: 0 });
 
   if (result.sent) {
     return NextResponse.json({ sent: true, id: result.id ?? null });

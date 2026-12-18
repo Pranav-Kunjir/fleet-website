@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import Razorpay from "razorpay";
 import { createAdminClient } from "@/utils/supabase/admin";
 
@@ -206,6 +207,10 @@ async function createOrderForRegistration(
       { status: 400 },
     );
   }
+
+  // This hold already changed the seat count on the public event page — drop
+  // the cached page + /events list so fresh spots show for everyone.
+  revalidateTag("event-pages", { expire: 0 });
 
   const { data: tier, error: tierError } = await admin
     .from("ticket_tiers")

@@ -66,6 +66,18 @@ export default function DeleteEventButton({
       await supabase.storage.from(EVENT_PHOTO_BUCKET).remove(paths);
     }
 
+    // The event row is gone — drop the cached public event pages/list so it
+    // disappears immediately (admin session authorises the revalidate route).
+    try {
+      await fetch("/api/revalidate-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+    } catch {
+      // Best effort; the cache also refreshes within its short lifetime.
+    }
+
     router.push(redirectTo);
     router.refresh();
   };
