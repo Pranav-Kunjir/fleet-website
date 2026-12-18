@@ -93,13 +93,10 @@ export async function generateMetadata({
   // 2. Events created through the dashboard CMS.
   const found = await getPublicEventBySlug(slug);
   if (!found) {
-    return {
-      title: "Event Not Found",
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+    // notFound() is allowed in generateMetadata and runs before the loading
+    // skeleton is committed, so unknown slugs still answer with a real 404
+    // HTTP status (instead of a streamed 200 + client-side not-found swap).
+    notFound();
   }
 
   const { event } = found;

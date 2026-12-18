@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
@@ -33,6 +34,13 @@ const EVENT_COLUMNS =
 
 const TIER_COLUMNS =
   "id, event_id, ticket_name, ticket_description, ticket_cap, ticket_price, reserved_count, created_at";
+
+/**
+ * Event page query: pulls the event row and its ticket tiers through the
+ * ticket_tiers.event_id foreign key in ONE PostgREST round trip instead of
+ * separate events → ticket_tiers requests.
+ */
+const PUBLIC_EVENT_DETAIL_COLUMNS = `${EVENT_COLUMNS}, ticket_tiers(${TIER_COLUMNS})`;
 
 export interface DbEvent {
   id: string;
@@ -96,6 +104,7 @@ interface DbTicketTierRow {
   ticket_cap: number;
   ticket_price: number;
   reserved_count: number;
+  created_at?: string | null;
 }
 
 function normalizePhotos(value: unknown): string[] {
@@ -172,75 +181,83 @@ export async function getPublicEvents(): Promise<DbEvent[]> {
     .filter((event) => event.slug.length > 0);
 }
 
-/** One public event by slug plus its ticket tiers (empty when none/RLS hidden). */
-export async function getPublicEventBySlug(
-  slug: string,
-): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> {
-  const supabase = createPublicClient();
-  const { data, error } = await supabase
-    .from("events")
-    .select(EVENT_COLUMNS)
-    .eq("event_slug", slug)
-    .in("event_status", [...PUBLIC_EVENT_STATUSES])
-    .limit(1);
+/**
+ * One public event by slug plus its ticket tiers (empty when none/RLS hidden).
+ *
+ * Wrapped in React `cache()` so `generateMetadata()` and the page component
+ * share a single fetch per request instead of hitting Supabase twice.
+ * The event + tiers come back in one embedded query; availability is a second
+ * call (only when the event has tiers), so the page needs 2 round trips
+ * instead of 6 sequential ones.
+ */
+export const getPublicEventBySlug = cache(
+  async (
+    slug: string,
+  ): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> => {
+    const supabase = createPublicClient();
+    const { data, error } = await supabase
+      .from("events")
+      .select(PUBLIC_EVENT_DETAIL_COLUMNS)
+      .eq("event_slug", slug)
+      .in("event_status", [...PUBLIC_EVENT_STATUSES])
+      .limit(1);
 
-  if (error) {
-    console.error(`[events] Could not load event "${slug}": ${error.message}`);
-    return null;
-  }
+    if (error) {
+      console.error(`[events] Could not load event "${slug}": ${error.message}`);
+      return null;
+    }
 
-  const row = ((data ?? []) as DbEventRow[])[0];
-  if (!row) return null;
+    type DbEventDetailRow = DbEventRow & {
+      ticket_tiers?: DbTicketTierRow[] | null;
+    };
 
-  const event = mapEventRow(row);
+    const row = ((data ?? []) as DbEventDetailRow[])[0];
+    if (!row) return null;
 
-  const { data: tierData, error: tierError } = await supabase
-    .from("ticket_tiers")
-    .select(TIER_COLUMNS)
-    .eq("event_id", event.id)
-    .order("ticket_price", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (tierError) {
-    console.error(
-      `[events] Could not load ticket tiers for "${slug}": ${tierError.message}`,
+    const event = mapEventRow(row);
+    const tierRows = [...(row.ticket_tiers ?? [])].sort(
+      (a, b) =>
+        (a.ticket_price ?? 0) - (b.ticket_price ?? 0) ||
+        (a.created_at ?? "").localeCompare(b.created_at ?? ""),
     );
-  }
+    const tiers = tierRows.map(mapTierRow);
+    if (tiers.length === 0) return { event, tiers };
 
-  const tiers = ((tierData ?? []) as DbTicketTierRow[]).map(mapTierRow);
-  if (tiers.length === 0) return { event, tiers };
-
-  // Live seats left: counts confirmed bookings + unexpired pending holds.
-  // Falls back to capacity − reserved_count if the SQL migration isn't applied.
-  const { data: availability, error: availabilityError } = await supabase.rpc(
-    "get_event_availability",
-    { p_event_id: event.id },
-  );
-
-  if (availabilityError) {
-    console.warn(
-      `[events] get_event_availability unavailable, using reserved_count fallback: ${availabilityError.message}`,
+    // Live seats left: counts confirmed bookings + unexpired pending holds.
+    // Falls back to capacity − reserved_count if the SQL migration isn't applied.
+    const { data: availability, error: availabilityError } = await supabase.rpc(
+      "get_event_availability",
+      { p_event_id: event.id },
     );
-    return { event, tiers };
-  }
 
-  const spotsByTicket = new Map<string, number>();
-  for (const item of (availability ?? []) as Array<{
-    ticket_id: string;
-    spots_left: number | string;
-  }>) {
-    spotsByTicket.set(item.ticket_id, Math.max(0, Number(item.spots_left) || 0));
-  }
+    if (availabilityError) {
+      console.warn(
+        `[events] get_event_availability unavailable, using reserved_count fallback: ${availabilityError.message}`,
+      );
+      return { event, tiers };
+    }
 
-  return {
-    event,
-    tiers: tiers.map((tier) =>
-      spotsByTicket.has(tier.id)
-        ? { ...tier, spotsLeft: spotsByTicket.get(tier.id) ?? tier.spotsLeft }
-        : tier,
-    ),
-  };
-}
+    const spotsByTicket = new Map<string, number>();
+    for (const item of (availability ?? []) as Array<{
+      ticket_id: string;
+      spots_left: number | string;
+    }>) {
+      spotsByTicket.set(
+        item.ticket_id,
+        Math.max(0, Number(item.spots_left) || 0),
+      );
+    }
+
+    return {
+      event,
+      tiers: tiers.map((tier) =>
+        spotsByTicket.has(tier.id)
+          ? { ...tier, spotsLeft: spotsByTicket.get(tier.id) ?? tier.spotsLeft }
+          : tier,
+      ),
+    };
+  },
+);
 
 /**
  * Admin edit page data source: reads an event by id regardless of status (the
