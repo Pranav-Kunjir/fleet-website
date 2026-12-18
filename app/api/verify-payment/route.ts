@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { sendTicketConfirmationEmail } from "@/app/lib/ticket-email";
 
@@ -170,6 +171,7 @@ export async function POST(request: Request) {
 
     // Payment is confirmed — email the attendee their ticket. Idempotent per
     // registration, and an email failure never fails the payment verification.
+    revalidateTag("event-pages", { expire: 0 });
     const email = await sendTicketConfirmationEmail(registration.id);
 
     return NextResponse.json({

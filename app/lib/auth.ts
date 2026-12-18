@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
@@ -39,7 +40,7 @@ export interface AdminRow {
  * component that calls it must sit behind a `<Suspense>` boundary or the route
  * must opt out with `instant = false`.
  */
-export async function getViewer(): Promise<AuthViewer | null> {
+export const getViewer = cache(async (): Promise<AuthViewer | null> => {
   // Supabase's auth client calls Date.now() internally while checking token
   // expiry. With Cache Components enabled, Next.js flags that as an "unstable
   // value while prerendering" unless it happens after an explicit request-time
@@ -83,7 +84,7 @@ export async function getViewer(): Promise<AuthViewer | null> {
         }
       : null,
   };
-}
+});
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const viewer = await getViewer();

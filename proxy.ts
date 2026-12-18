@@ -2,6 +2,19 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 /**
+ * True when the request carries a Supabase Auth session cookie (whole or
+ * chunked, e.g. `sb-<ref>-auth-token` / `…-auth-token.0`).
+ */
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"),
+    );
+}
+
+/**
  * Next.js 16 calls this file `proxy.ts` (it was `middleware.ts` on Next 15 and
  * earlier). It runs before every matched request so Supabase Auth can refresh
  * expired access tokens and write the new session cookies back to the response.
@@ -11,45 +24,50 @@ import { createServerClient } from "@supabase/ssr";
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet, headers) {
-          // Make the refreshed cookies visible to the server render below.
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value),
-          );
-
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
-
-          // Keep CDNs from caching a response that carries a session token.
-          Object.entries(headers).forEach(([key, value]) =>
-            response.headers.set(key, value),
-          );
-        },
-      },
-    },
-  );
-
   let isSignedIn = false;
 
-  try {
-    // Verifies the JWT signature and refreshes the session when it is close to
-    // expiring. Never use getSession() here — it trusts the unverified cookie.
-    const { data } = await supabase.auth.getClaims();
-    isSignedIn = Boolean(data?.claims?.sub);
-  } catch {
-    // A failed refresh must not take the whole site down; the request continues
-    // unauthenticated and the route then redirects on its own.
+  // Public visitors have no Supabase session cookie. Skip building the auth
+  // client and verifying a JWT for them — only signed-in requests need the
+  // refresh round trip.
+  if (hasSupabaseAuthCookie(request)) {
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet, headers) {
+            // Make the refreshed cookies visible to the server render below.
+            cookiesToSet.forEach(({ name, value }) =>
+              request.cookies.set(name, value),
+            );
+
+            response = NextResponse.next({ request });
+            cookiesToSet.forEach(({ name, value, options }) =>
+              response.cookies.set(name, value, options),
+            );
+
+            // Keep CDNs from caching a response that carries a session token.
+            Object.entries(headers).forEach(([key, value]) =>
+              response.headers.set(key, value),
+            );
+          },
+        },
+      },
+    );
+
+    try {
+      // Verifies the JWT signature and refreshes the session when it is close
+      // to expiring. Never use getSession() here — it trusts the unverified
+      // cookie.
+      const { data } = await supabase.auth.getClaims();
+      isSignedIn = Boolean(data?.claims?.sub);
+    } catch {
+      // A failed refresh must not take the whole site down; the request
+      // continues unauthenticated and the route then redirects on its own.
+    }
   }
 
   // Optimistic redirect for the dashboard. The authoritative check — is this
@@ -76,4 +94,3 @@ export const config = {
     "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff2?|txt|xml)$).*)",
   ],
 };
-
