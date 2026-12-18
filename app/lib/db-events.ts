@@ -164,10 +164,14 @@ function mapTierRow(row: DbTicketTierRow): DbTicketTier {
  */
 async function loadPublicEvents(): Promise<DbEvent[]> {
   "use cache";
-  // Served from cache; background refresh after 60s, hard expiry 5 min.
-  // Invalidated immediately by revalidateTag("event-pages", { expire: 0 }).
-  cacheLife({ stale: 20, revalidate: 60, expire: 300 });
-  cacheTag("event-pages", "events-list");
+  // /events is prerendered into static HTML (served from the CDN/ISR cache),
+  // then refreshed in the background every minute. The "minutes" profile
+  // stays above Next's prerender thresholds (stale/expire >= 5 min), so the
+  // list is part of the static HTML instead of a request-time dynamic hole.
+  // Admin create/edit/delete busts it immediately via
+  // revalidateTag("events-list", { expire: 0 }).
+  cacheLife("minutes");
+  cacheTag("events-list");
 
   const supabase = createPublicClient();
   const { data, error } = await supabase
@@ -189,6 +193,52 @@ async function loadPublicEvents(): Promise<DbEvent[]> {
 
 export const getPublicEvents = cache((): Promise<DbEvent[]> =>
   loadPublicEvents(),
+);
+
+/**
+ * All public event slugs — used by generateStaticParams so every existing
+ * event page is prerendered at build time (and served from the CDN).
+ */
+async function loadPublicEventSlugs(): Promise<string[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("events-list");
+
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("events")
+    .select("event_slug")
+    .in("event_status", [...PUBLIC_EVENT_STATUSES]);
+
+  if (error) {
+    console.error(`[events] Could not load event slugs: ${error.message}`);
+    return [];
+  }
+
+  return ((data ?? []) as Array<{ event_slug: string | null }>)
+    .map((row) => row.event_slug)
+    .filter((slug): slug is string => Boolean(slug && slug.length > 0));
+}
+
+export const getAllPublicEventSlugs = cache((): Promise<string[]> =>
+  loadPublicEventSlugs(),
+);
+
+/**
+ * Cached server clock used to classify events as upcoming/past while the
+ * /events and /events/[slug] pages are prerendered. A `"use cache"` scope is
+ * Next's supported way to capture a time value into a static page; using the
+ * prerenderable "minutes" profile keeps it in the static HTML (a shorter
+ * lifetime would turn it back into a request-time dynamic hole).
+ */
+async function loadEventClockMs(): Promise<number> {
+  "use cache";
+  cacheLife("minutes");
+  return Date.now();
+}
+
+export const getEventClockMs = cache((): Promise<number> =>
+  loadEventClockMs(),
 );
 
 interface PublicEventRpcTierRow extends DbTicketTierRow {
@@ -218,7 +268,13 @@ async function loadPublicEventBySlug(
   slug: string,
 ): Promise<{ event: DbEvent; tiers: DbTicketTier[] } | null> {
   "use cache";
-  cacheLife({ stale: 20, revalidate: 30, expire: 120 });
+  // Rendered into the prerendered event page (served from the CDN/ISR cache)
+  // and refreshed in the background every minute. The "minutes" profile is
+  // above Next's prerender thresholds (stale/expire >= 5 min), so the page
+  // content is static HTML rather than a request-time dynamic hole.
+  // Invalidated immediately per event via revalidateTag("event-id:<uuid>")
+  // after purchases, or globally after admin edits ("event-pages").
+  cacheLife("minutes");
   cacheTag("event-pages", `event:${slug}`);
 
   const supabase = createPublicClient();
@@ -235,6 +291,7 @@ async function loadPublicEventBySlug(
     if (!payload?.event) return null;
 
     const event = mapEventRow(payload.event);
+    cacheTag(`event-id:${event.id}`);
     const tiers = (payload.tiers ?? []).map((row) => ({
       ...mapTierRow(row),
       spotsLeft: Math.max(0, Number(row.spots_left ?? 0) || 0),
@@ -273,6 +330,7 @@ async function loadPublicEventBySlug(
   if (!row) return null;
 
   const event = mapEventRow(row);
+  cacheTag(`event-id:${event.id}`);
   const tierRows = [...(row.ticket_tiers ?? [])].sort(
     (a, b) =>
       (a.ticket_price ?? 0) - (b.ticket_price ?? 0) ||
@@ -381,15 +439,6 @@ interface EventTiming {
   startTime: string | null;
   endTime: string | null;
   status?: string | null;
-}
-
-/**
- * Request-time clock for the events pages. Kept in this server data module (not
- * inline in a component) because React's purity lint flags direct Date.now()
- * calls during render; pages call this only after `await io()`.
- */
-export function currentTimeMs(): number {
-  return Date.now();
 }
 
 /**

@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { Pencil } from "lucide-react";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { MarkdownContent } from "@/components/markdown-content";
-import DeleteEventButton from "@/components/events/DeleteEventButton";
+import AdminEventActions from "@/components/events/AdminEventActions";
 import EventGallery from "@/components/events/EventGallery";
 import TicketPurchaseSection from "@/components/events/TicketPurchaseSection";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
@@ -23,8 +22,6 @@ interface DbEventDetailProps {
   tiers: DbTicketTier[];
   /** True once the event's end time (Asia/Kolkata) has passed. */
   past: boolean;
-  /** True only when the signed-in user has a row in public.admins. */
-  isAdmin: boolean;
 }
 
 /**
@@ -35,7 +32,6 @@ export default function DbEventDetail({
   event,
   tiers,
   past,
-  isAdmin,
 }: DbEventDetailProps) {
   const dateDisplay = formatEventDate(event.date);
   const timeDisplay = formatEventTimeRange(event.startTime, event.endTime);
@@ -141,35 +137,13 @@ export default function DbEventDetail({
           </ol>
         </nav>
 
-        {/* Admin-only controls: only members of public.admins get this bar */}
-        {isAdmin && (
-          <div className="mb-6 flex flex-col gap-3 border border-[#FF4438]/35 bg-[#16131d] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#FF4438]">
-                Admin controls
-              </p>
-              <p className="text-[12.5px] leading-snug text-white/55">
-                Visible only because this account is listed in{" "}
-                <span className="font-mono text-white/75">public.admins</span>.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href={`/dashboard/events/${event.id}/edit`}
-                className="inline-flex h-[38px] items-center gap-2 bg-[#FF4438] px-4 text-[11px] font-extrabold uppercase tracking-[-0.01em] text-white transition-colors hover:bg-[#e63a2f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-              >
-                <Pencil className="size-3.5" aria-hidden="true" />
-                Edit event
-              </Link>
-              <DeleteEventButton
-                eventId={event.id}
-                eventName={event.name}
-                photoUrls={event.photos}
-                redirectTo="/events"
-              />
-            </div>
-          </div>
-        )}
+        {/* Admin-only controls: client island checks public.admins after mount
+            so this page stays statically cached and cookie-free */}
+        <AdminEventActions
+          eventId={event.id}
+          eventName={event.name}
+          photoUrls={event.photos}
+        />
 
         <article>
           {/* Status & Sport Badges */}

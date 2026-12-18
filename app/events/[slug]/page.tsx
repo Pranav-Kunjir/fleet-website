@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { io } from "next/cache";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
@@ -15,12 +14,12 @@ import {
   type FleetEventRecord,
 } from "@/app/lib/events";
 import {
-  currentTimeMs,
+  getAllPublicEventSlugs,
+  getEventClockMs,
   getPublicEventBySlug,
   isEventPast,
   plainTextExcerpt,
 } from "@/app/lib/db-events";
-import { getCurrentAdmin } from "@/app/lib/auth";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import {
   getBreadcrumbSchema,
@@ -28,10 +27,20 @@ import {
   getWebPageSchema,
 } from "@/app/lib/structured-data";
 
-// Dynamic route: handles the built-in FLEET_EVENTS slugs and any event created
-// through the admin CMS (public.events). Blocks on the server so the DB lookup
-// can run before metadata/HTML are produced.
-export const instant = false;
+/**
+ * Every built-in demo event plus every DB event is prerendered to static HTML
+ * at build time and served from the CDN/ISR cache. Events created later render
+ * on demand and are cached after their first visit.
+ */
+export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
+  const [staticSlugs, dbSlugs] = await Promise.all([
+    Promise.resolve(FLEET_EVENTS.map((event) => event.slug)),
+    getAllPublicEventSlugs(),
+  ]);
+  return Array.from(new Set([...staticSlugs, ...dbSlugs]), (slug) => ({
+    slug,
+  }));
+}
 
 function staticEventMetadata(event: FleetEventRecord): Metadata {
   const eventUrl = `${SITE_URL}/events/${event.slug}`;
@@ -93,9 +102,6 @@ export async function generateMetadata({
   // 2. Events created through the dashboard CMS.
   const found = await getPublicEventBySlug(slug);
   if (!found) {
-    // notFound() is allowed in generateMetadata and runs before the loading
-    // skeleton is committed, so unknown slugs still answer with a real 404
-    // HTTP status (instead of a streamed 200 + client-side not-found swap).
     notFound();
   }
 
@@ -155,9 +161,6 @@ export default async function EventDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  // Request-time render so the DB lookup and "today" comparison never run during
-  // prerender (see the blocking-prerender-current-time guidance).
-  await io();
 
   // Built-in static events render exactly as before.
   const staticEvent = getEventBySlug(slug);
@@ -165,23 +168,24 @@ export default async function EventDetailPage({
     return <StaticEventDetail event={staticEvent} />;
   }
 
-  // Dashboard-created events are read from public.events (+ public.ticket_tiers).
+  // Dashboard-created events are read from the server cache
+  // (public.events + public.ticket_tiers), so the page prerenders statically
+  // and is invalidated on demand after purchases / admin edits.
   const found = await getPublicEventBySlug(slug);
   if (!found) {
     notFound();
   }
 
-  // "Past" flips as soon as the event's end time (Asia/Kolkata) has passed.
-  const past = isEventPast(found.event, currentTimeMs());
-  // Admin controls are rendered only for accounts present in public.admins.
-  const isAdmin = Boolean(await getCurrentAdmin());
+  // "Past" flips once the event's end time (Asia/Kolkata) has passed. The
+  // clock is cached with a prerenderable lifetime so it stays in the static
+  // HTML, with background refreshes turning events past within a minute.
+  const past = isEventPast(found.event, await getEventClockMs());
 
   return (
     <DbEventDetail
       event={found.event}
       tiers={found.tiers}
       past={past}
-      isAdmin={isAdmin}
     />
   );
 }

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { io } from "next/cache";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -11,9 +10,9 @@ import EventsFilter, {
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
 import { getBreadcrumbSchema } from "@/app/lib/structured-data";
 import {
-  currentTimeMs,
   formatEventDate,
   formatEventTimeRange,
+  getEventClockMs,
   getPublicEvents,
   isEventPast,
   plainTextExcerpt,
@@ -58,18 +57,14 @@ export const metadata: Metadata = {
 };
 
 /**
- * Reads Supabase at request time (cookies + events query) and computes the
- * upcoming/past flags against today's date in Pune. Streams in behind Suspense.
+ * Reads the cached public events + cached clock, so this whole page is
+ * prerendered to static HTML (served from the CDN/ISR cache). Admin writes
+ * invalidate the caches immediately via revalidateTag("events-list").
  */
 async function EventsListing() {
-  // Everything below (DB read + "today" in Pune) must run per request, never
-  // during prerender — io() suspends for the static shell and resolves instantly
-  // on real requests.
-  await io();
-
   const events = await getPublicEvents();
   // "Past" flips as soon as the event's end time (Asia/Kolkata) has passed.
-  const nowMs = currentTimeMs();
+  const nowMs = await getEventClockMs();
 
   const cards: EventCardData[] = events.map((event) => ({
     slug: event.slug,

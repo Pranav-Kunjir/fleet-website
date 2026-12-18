@@ -88,9 +88,16 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Run on everything except Next.js internals and static assets, so we never
-     * pay a Supabase round trip for images, fonts or the favicon.
+     * Only auth-aware routes need the Supabase session-refresh round trip:
+     *  - /dashboard/*  : admin gate + session refresh
+     *  - /login        : reads the viewer server-side
+     *  - /api/admin/me : admin probe used by the public event page's client island
+     *
+     * Public pages (/ and /events*) are fully static/CDN-cached and never read
+     * cookies, so they skip this middleware entirely.
      */
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|woff2?|txt|xml)$).*)",
+    "/dashboard/:path*",
+    "/login",
+    "/api/admin/me",
   ],
 };
