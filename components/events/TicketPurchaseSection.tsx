@@ -349,6 +349,7 @@ export default function TicketPurchaseSection({
         order_id?: string;
         amount?: number;
         currency?: string;
+        key_id?: string;
         error?: string;
       } | null;
 
@@ -358,10 +359,15 @@ export default function TicketPurchaseSection({
         );
       }
 
-      const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      // Prefer the key id returned by /api/create-order — it is the exact key
+      // (and mode: test or live) that created this order, so Checkout can never
+      // drift out of sync with the server's RAZORPAY_KEY_ID. The build-time
+      // NEXT_PUBLIC_RAZORPAY_KEY_ID is only a legacy fallback.
+      const keyId =
+        orderData.key_id ?? process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
       if (!keyId) {
         throw new Error(
-          "Payments are not configured (missing NEXT_PUBLIC_RAZORPAY_KEY_ID).",
+          "Payments are not configured (missing Razorpay key id).",
         );
       }
 

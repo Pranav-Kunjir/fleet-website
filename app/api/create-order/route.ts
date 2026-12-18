@@ -86,7 +86,11 @@ export async function POST(request: Request) {
     typeof body.registration_id === "string" ? body.registration_id.trim() : "";
 
   if (registrationId) {
-    return createOrderForRegistration(razorpay, registrationId);
+    return createOrderForRegistration(
+      razorpay,
+      registrationId,
+      credentials.keyId,
+    );
   }
 
   // ---- Generic contract: { amount (paise), currency, receipt } -------------
@@ -122,6 +126,9 @@ export async function POST(request: Request) {
       order_id: order.id,
       amount: Number(order.amount),
       currency: order.currency ?? currency,
+      // The public key id that created this order. Checkout MUST open with the
+      // same key/mode (test vs live) or Razorpay rejects the session (401).
+      key_id: credentials.keyId,
     });
   } catch (error) {
     return razorpayErrorResponse(error);
@@ -137,6 +144,7 @@ export async function POST(request: Request) {
 async function createOrderForRegistration(
   razorpay: Razorpay,
   registrationId: string,
+  keyId: string,
 ) {
   const admin = createAdminClient();
   if (!admin) {
@@ -278,6 +286,7 @@ async function createOrderForRegistration(
           order_id: existing.id,
           amount: Number(existing.amount),
           currency: existing.currency ?? "INR",
+          key_id: keyId,
         });
       }
     } catch {
@@ -324,6 +333,7 @@ async function createOrderForRegistration(
       order_id: order.id,
       amount: Number(order.amount),
       currency: order.currency ?? "INR",
+      key_id: keyId,
     });
   } catch (error) {
     return razorpayErrorResponse(error);
