@@ -1,7 +1,6 @@
 import { revalidateTag } from "next/cache";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { isAdminRequest } from "@/app/lib/request-auth";
 import { createAdminClient } from "@/utils/supabase/admin";
 
 interface RevalidateBody {
@@ -9,34 +8,13 @@ interface RevalidateBody {
 }
 
 /**
- * Admin session check (dashboard edit/create/delete actions). Uses the cookie
- * bound client directly — no React `cache` / `io()` needed in a route handler.
- */
-async function isAdminRequest(): Promise<boolean> {
-  try {
-    const supabase = createClient(await cookies());
-    const { data, error } = await supabase.auth.getClaims();
-    const userId = data?.claims?.sub;
-    if (error || !userId) return false;
-
-    const { data: adminRow } = await supabase
-      .from("admins")
-      .select("id")
-      .eq("id", userId)
-      .maybeSingle<{ id: string }>();
-
-    return Boolean(adminRow);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Busts the cached public event pages + /events list immediately.
+ * Busts cached public event data immediately.
  *
- *  - Admin actions (edit/create/delete event): authorised by the admin session.
- *  - Public ticket actions (hold placed/released/cancelled): must reference a
- *    real registration id, verified with the server-only admin client.
+ *  - Admin actions (edit/create/delete): invalidates all event pages + the
+ *    /events list. Authorised by the admin session cookie.
+ *  - Public ticket actions (hold placed/released/cancelled): invalidates only
+ *    that event's page (resolved from the registration row) so the seat count
+ *    updates without rebuilding every other event page.
  */
 export async function POST(request: Request) {
   let body: RevalidateBody = {};
@@ -48,6 +26,7 @@ export async function POST(request: Request) {
 
   if (await isAdminRequest()) {
     revalidateTag("event-pages", { expire: 0 });
+    revalidateTag("events-list", { expire: 0 });
     return NextResponse.json({ revalidated: true });
   }
 
@@ -76,9 +55,9 @@ export async function POST(request: Request) {
 
   const { data: registration, error } = await admin
     .from("registration")
-    .select("id")
+    .select("id, event_id")
     .eq("id", registrationId)
-    .maybeSingle<{ id: string }>();
+    .maybeSingle<{ id: string; event_id: string | null }>();
 
   if (error || !registration) {
     return NextResponse.json(
@@ -87,6 +66,10 @@ export async function POST(request: Request) {
     );
   }
 
-  revalidateTag("event-pages", { expire: 0 });
+  if (registration.event_id) {
+    revalidateTag(`event-id:${registration.event_id}`, { expire: 0 });
+  } else {
+    revalidateTag("event-pages", { expire: 0 });
+  }
   return NextResponse.json({ revalidated: true });
 }

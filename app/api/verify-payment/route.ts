@@ -12,6 +12,7 @@ interface VerifyPaymentBody {
 
 interface RegistrationRow {
   id: string;
+  event_id: string | null;
   status: string | null;
   razorpay_payment_id: string | null;
   qr_token: string | null;
@@ -107,7 +108,7 @@ export async function POST(request: Request) {
   try {
     const { data: registrations, error: findError } = await admin
       .from("registration")
-      .select("id, status, razorpay_payment_id, qr_token")
+      .select("id, event_id, status, razorpay_payment_id, qr_token")
       .eq("razorpay_order_id", orderId)
       .limit(1);
 
@@ -169,9 +170,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // Payment is confirmed — email the attendee their ticket. Idempotent per
+    // Payment is confirmed - email the attendee their ticket. Idempotent per
     // registration, and an email failure never fails the payment verification.
-    revalidateTag("event-pages", { expire: 0 });
+    // Drop the cached event page so seats/status are fresh for the next visitor.
+    if (registration.event_id) {
+      revalidateTag(`event-id:${registration.event_id}`, { expire: 0 });
+    } else {
+      revalidateTag("event-pages", { expire: 0 });
+    }
     const email = await sendTicketConfirmationEmail(registration.id);
 
     return NextResponse.json({

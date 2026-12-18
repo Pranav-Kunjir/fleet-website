@@ -208,9 +208,9 @@ async function createOrderForRegistration(
     );
   }
 
-  // This hold already changed the seat count on the public event page — drop
-  // the cached page + /events list so fresh spots show for everyone.
-  revalidateTag("event-pages", { expire: 0 });
+  // This hold already changed the seat count on the public event page - drop
+  // just this event's cached page so fresh spots show for everyone.
+  revalidateTag(`event-id:${registration.event_id}`, { expire: 0 });
 
   const { data: tier, error: tierError } = await admin
     .from("ticket_tiers")
