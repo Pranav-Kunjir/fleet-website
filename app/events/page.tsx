@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
@@ -144,24 +143,6 @@ export default function EventsIndexPage() {
       />
 
       <main className="relative z-10 mx-auto w-full max-w-[1280px] flex-1 px-4 pb-16 pt-28 sm:px-8 sm:pb-24 sm:pt-36">
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Breadcrumb"
-          className="mb-6 text-[12px] font-bold uppercase tracking-wider text-white/60"
-        >
-          <ol className="flex items-center gap-2">
-            <li>
-              <Link href="/" className="transition-colors hover:text-white">
-                Home
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-[#FF4438]">
-              Events
-            </li>
-          </ol>
-        </nav>
-
         {/* Page Header with Single Clear H1 */}
         <header className="mb-12 max-w-[820px] sm:mb-16">
           <p className="mb-2 font-serif text-[22px] leading-tight text-[#FF4438] sm:text-[28px]">

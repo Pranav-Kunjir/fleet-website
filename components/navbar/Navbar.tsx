@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import SquigglyUnderline, {
   smoothScrollToHref,
   useSquigglyHover,
@@ -77,11 +77,9 @@ export function NavSurface({
 export function NavbarLink({
   item,
   variant = 0,
-  onNavigate,
 }: {
   item: NavItem;
   variant?: number;
-  onNavigate?: () => void;
 }) {
   const isExternal = item.external ?? item.href.startsWith("http");
   const resolvedVariant = item.lineVariant ?? variant;
@@ -94,7 +92,6 @@ export function NavbarLink({
       rel={isExternal ? "noopener noreferrer" : undefined}
       onClick={(e) => {
         if (!isExternal) smoothScrollToHref(e, item.href);
-        onNavigate?.();
       }}
       onMouseEnter={hoverHandlers.onMouseEnter}
       onMouseLeave={hoverHandlers.onMouseLeave}
@@ -207,8 +204,6 @@ export default function Navbar({
   action = DEFAULT_ACTION,
   className = "",
 }: NavbarProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
   return (
     <header
       className={`fixed top-0 left-0 right-0 w-full px-4 py-3.5 sm:px-6 sm:py-5 md:px-8 md:py-6 flex flex-col z-50 pointer-events-none ${className}`}
@@ -220,14 +215,13 @@ export default function Navbar({
           aria-label="Fleet Pune Home"
           onClick={(e) => {
             smoothScrollToHref(e, brandHref);
-            setMobileMenuOpen(false);
           }}
           className="pointer-events-auto inline-flex items-center focus:outline-none"
         >
           {brand}
         </Link>
 
-        {/* Center: Desktop Navigation Links Box (unchanged on sm and above) */}
+        {/* Center: Desktop Navigation Links Box (sm and above) */}
         {items.length > 0 && (
           <nav
             aria-label="Primary Navigation"
@@ -245,42 +239,13 @@ export default function Navbar({
           </nav>
         )}
 
-        {/* Right: Action Button + Mobile Menu Button */}
+        {/* Right: Action Button */}
         <div className="pointer-events-auto flex items-center gap-2">
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileMenuOpen}
-              className="sm:hidden bg-white px-3 py-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.06)] text-[10.5px] font-extrabold tracking-[-0.02em] uppercase text-[#111111] flex items-center gap-1.5"
-            >
-              <span>{mobileMenuOpen ? "CLOSE" : "MENU"}</span>
-            </button>
-          )}
-
           {action && (
             <NavbarActionButton action={action} variant={items.length} />
           )}
         </div>
       </div>
-
-      {/* Mobile Dropdown Navigation Pill (< 640px only) */}
-      {mobileMenuOpen && items.length > 0 && (
-        <nav
-          aria-label="Mobile Navigation"
-          className="pointer-events-auto sm:hidden mt-2 self-end bg-white px-5 py-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex items-center justify-center gap-5"
-        >
-          {items.map((item, idx) => (
-            <NavbarLink
-              key={item.href + item.label}
-              item={item}
-              variant={idx}
-              onNavigate={() => setMobileMenuOpen(false)}
-            />
-          ))}
-        </nav>
-      )}
     </header>
   );
 }
