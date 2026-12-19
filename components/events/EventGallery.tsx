@@ -29,6 +29,11 @@ export interface EventGalleryProps {
   past?: boolean;
   /** Load the first photo eagerly (above-the-fold event pages). */
   priority?: boolean;
+  /**
+   * Use a portrait 4:5 frame (matching portrait CMS event photos) instead of
+   * the landscape 16:9 frame used for static/demo event photos.
+   */
+  portrait?: boolean;
 }
 
 const AUTOPLAY_MS = 5000;
@@ -72,6 +77,7 @@ export default function EventGallery({
   frameColor = "#FF4438",
   past = false,
   priority = false,
+  portrait = false,
 }: EventGalleryProps) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -269,6 +275,7 @@ export default function EventGallery({
         role="region"
         aria-roledescription="carousel"
         aria-label={`${eventName} photos`}
+        className={portrait ? "mx-auto w-full max-w-[420px]" : undefined}
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
         onFocusCapture={handleFocusCapture}
@@ -298,7 +305,10 @@ export default function EventGallery({
                     aria-roledescription="slide"
                     aria-label={`Photo ${photoIndex + 1} of ${photos.length}`}
                     aria-hidden={!isActive}
-                    className="relative aspect-[16/9] w-full shrink-0"
+                    className={cn(
+                      "relative w-full shrink-0",
+                      portrait ? "aspect-[4/5]" : "aspect-[16/9]",
+                    )}
                   >
                     <button
                       type="button"
@@ -316,8 +326,8 @@ export default function EventGallery({
                       <img
                         src={photoUrl}
                         alt={`${eventName} photo ${photoIndex + 1}`}
-                        width={1400}
-                        height={788}
+                        width={portrait ? 1080 : 1400}
+                        height={portrait ? 1350 : 788}
                         loading={isFirst ? "eager" : "lazy"}
                         {...(priority && isFirst
                           ? { fetchPriority: "high" as const }

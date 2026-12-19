@@ -1,3 +1,4 @@
+import { Ticket } from "lucide-react";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
@@ -37,6 +38,16 @@ export default function DbEventDetail({
   const location = event.locationName ?? "Pune";
   const isCompleted = event.status === "completed";
   const isSoldOut = event.status === "sold_out";
+  const canPurchase = !past && event.status === "published";
+  const purchasablePrices = tiers
+    .filter((tier) => tier.spotsLeft > 0)
+    .map((tier) => tier.price);
+  const lowestPrice =
+    purchasablePrices.length > 0 ? Math.min(...purchasablePrices) : 0;
+  const ticketCtaLabel =
+    lowestPrice > 0
+      ? `Buy tickets · from ₹${lowestPrice.toLocaleString("en-IN")}`
+      : "Buy tickets";
 
   let statusLabel = "Upcoming Event";
   let statusClass = "bg-[#FF4438] text-white";
@@ -136,11 +147,29 @@ export default function DbEventDetail({
           </div>
 
           {/* Single Clear H1 */}
-          <h1 className="mb-6 font-sans text-[34px] font-black uppercase leading-[0.94] tracking-[-0.04em] text-[#F5F3EF] sm:text-[52px] md:text-[62px]">
+          <h1 className="mb-4 font-sans text-[34px] font-black uppercase leading-[0.94] tracking-[-0.04em] text-[#F5F3EF] sm:text-[52px] md:text-[62px]">
             {event.name}
           </h1>
 
-          {/* Event Hero Photograph + Gallery (in-page lightbox) */}
+          {/* Quick jump to tickets — the portrait gallery makes the ticket
+              section taller to scroll past on phones */}
+          {tiers.length > 0 && canPurchase && (
+            <div className="mb-6 flex flex-wrap items-center gap-3 sm:mb-8">
+              <a
+                href="#event-tickets"
+                className="inline-flex h-10 items-center gap-2 bg-[#FF4438] px-4 text-[11px] font-extrabold uppercase tracking-[-0.01em] text-white transition-colors hover:bg-[#e63a2f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              >
+                <Ticket className="size-4" aria-hidden="true" />
+                {ticketCtaLabel}
+              </a>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-white/45">
+                {tiers.length} tier{tiers.length === 1 ? "" : "s"} ·{" "}
+                {event.capacity ? `${event.capacity} spots` : location}
+              </span>
+            </div>
+          )}
+
+          {/* Event Hero Photographs — portrait 4:5 carousel for CMS uploads */}
           <div className="mb-8 sm:mb-10">
             <EventGallery
               photos={event.photos}
@@ -148,6 +177,7 @@ export default function DbEventDetail({
               frameColor="#FF4438"
               past={past}
               priority
+              portrait
             />
           </div>
 
@@ -235,7 +265,7 @@ export default function DbEventDetail({
                     price: tier.price,
                     spotsLeft: tier.spotsLeft,
                   }))}
-                  canPurchase={!past && event.status === "published"}
+                  canPurchase={canPurchase}
                 />
               )}
 
