@@ -120,7 +120,8 @@ function EventCard({ event }: { event: EventCardData }) {
 }
 
 export default function EventsFilter({ events }: { events: EventCardData[] }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  // Mobile-first default: show upcoming events first; past/all remain one tap away.
+  const [filter, setFilter] = useState<Filter>("upcoming");
 
   const upcoming = events.filter((event) => !event.isPast);
   const past = events.filter((event) => event.isPast);
@@ -128,8 +129,8 @@ export default function EventsFilter({ events }: { events: EventCardData[] }) {
     filter === "all" ? events : filter === "upcoming" ? upcoming : past;
 
   const tabs: { value: Filter; label: string; count: number }[] = [
-    { value: "all", label: "All Events", count: events.length },
     { value: "upcoming", label: "Upcoming", count: upcoming.length },
+    { value: "all", label: "All Events", count: events.length },
     { value: "past", label: "Past Events", count: past.length },
   ];
 

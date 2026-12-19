@@ -222,6 +222,7 @@ export default function TicketPurchaseSection({
   const [attendeeName, setAttendeeName] = useState("");
   const [attendeeEmail, setAttendeeEmail] = useState("");
   const [attendeeNumber, setAttendeeNumber] = useState("");
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingHold | null>(null);
@@ -237,6 +238,7 @@ export default function TicketPurchaseSection({
     setSuccess(null);
     setPending(null);
     setBusy(null);
+    setAgreedToTerms(false);
     setOpen(true);
   };
 
@@ -275,6 +277,7 @@ export default function TicketPurchaseSection({
     setPending(null);
     setSuccess(null);
     setError(null);
+    setAgreedToTerms(false);
 
     if (holdToRelease) {
       void releaseHold(holdToRelease).finally(() => router.refresh());
@@ -466,6 +469,12 @@ export default function TicketPurchaseSection({
       setError("Enter a valid phone number (7–15 digits).");
       return;
     }
+    if (!agreedToTerms) {
+      setError(
+        "Tick the box to accept the Terms & Conditions, Privacy Policy and participation waiver.",
+      );
+      return;
+    }
 
     setError(null);
     setBusy("reserving");
@@ -581,7 +590,11 @@ export default function TicketPurchaseSection({
 
   return (
     <>
-      <section aria-labelledby="event-tickets-heading">
+      <section
+        id="event-tickets"
+        aria-labelledby="event-tickets-heading"
+        className="scroll-mt-28"
+      >
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <h2
             id="event-tickets-heading"
@@ -655,10 +668,33 @@ export default function TicketPurchaseSection({
             );
           })}
         </ul>
+
+        <p className="mt-3 text-[11.5px] leading-relaxed text-white/45">
+          Tickets are non-refundable and participation is at your own risk. By
+          reserving or buying a ticket you agree to our{" "}
+          <a
+            href="/terms-and-conditions"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-[#FF4438] underline underline-offset-2 hover:text-white"
+          >
+            Terms &amp; Conditions
+          </a>{" "}
+          and{" "}
+          <a
+            href="/privacy-policy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-[#FF4438] underline underline-offset-2 hover:text-white"
+          >
+            Privacy Policy
+          </a>
+          .
+        </p>
       </section>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="gap-0 rounded-none border border-white/10 bg-[#111015] p-0 text-white shadow-[0_24px_80px_rgba(0,0,0,0.65)] ring-0 sm:max-w-[460px]">
+        <DialogContent className="max-h-[calc(100dvh-1.5rem)] gap-0 overflow-y-auto overscroll-contain rounded-none border border-white/10 bg-[#111015] p-0 text-white shadow-[0_24px_80px_rgba(0,0,0,0.65)] ring-0 sm:max-w-[460px]">
           <DialogHeader className="border-b border-white/10 px-5 py-4 pr-12 text-left sm:px-6">
             <DialogTitle className="font-sans text-[18px] font-black uppercase tracking-[-0.02em] text-[#F5F3EF]">
               {success
@@ -887,6 +923,60 @@ export default function TicketPurchaseSection({
                     disabled={busy !== null}
                     className={fieldClass}
                   />
+                </div>
+
+                <div className="flex items-start gap-3 border border-white/10 bg-white/[0.03] p-3.5">
+                  <input
+                    id="ticket-terms"
+                    type="checkbox"
+                    checked={agreedToTerms}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setAgreedToTerms(checked);
+                      if (checked && error?.includes("Terms & Conditions")) {
+                        setError(null);
+                      }
+                    }}
+                    disabled={busy !== null}
+                    aria-required="true"
+                    aria-invalid={Boolean(
+                      error?.includes("Terms & Conditions"),
+                    )}
+                    aria-describedby="ticket-terms-details"
+                    className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#FF4438] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4438] focus-visible:ring-offset-2 focus-visible:ring-offset-[#111015] disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                  <p
+                    id="ticket-terms-details"
+                    className="text-[12px] leading-relaxed text-white/65"
+                  >
+                    <label
+                      htmlFor="ticket-terms"
+                      className="cursor-pointer font-bold text-white/85"
+                    >
+                      I agree to the event Terms &amp; Conditions, Privacy
+                      Policy and participation waiver.
+                    </label>{" "}
+                    I understand that participation is at my own risk, Fleet
+                    Pune and its organisers are not responsible for injuries or
+                    loss, and tickets are non-refundable.{" "}
+                    <a
+                      href="/terms-and-conditions"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#FF4438] underline underline-offset-2 hover:text-white"
+                    >
+                      View Terms &amp; Conditions
+                    </a>{" "}
+                    ·{" "}
+                    <a
+                      href="/privacy-policy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#FF4438] underline underline-offset-2 hover:text-white"
+                    >
+                      Privacy Policy
+                    </a>
+                  </p>
                 </div>
 
                 <p className="text-[11.5px] leading-relaxed text-white/45">
