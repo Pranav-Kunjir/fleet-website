@@ -38,11 +38,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await sendTicketConfirmationEmail(registrationId);
-
   // Free tickets are confirmed the moment reserve_ticket inserts them (no
-  // verify-payment call), so bust the cached event page/list here too.
+  // verify-payment call), so bust the cached event page/list immediately —
+  // before the slower email round trip, keeping dynamic release moving.
   revalidateTag("event-pages", { expire: 0 });
+
+  const result = await sendTicketConfirmationEmail(registrationId);
 
   if (result.sent) {
     return NextResponse.json({ sent: true, id: result.id ?? null });

@@ -24,6 +24,7 @@ interface RegistrationRow {
   status: string | null;
   qr_token: string | null;
   razorpay_payment_id: string | null;
+  quantity?: number | null;
 }
 
 interface EventRow {
@@ -51,7 +52,10 @@ export interface TicketEmailInput {
   locationName: string | null;
   mapUrl: string | null;
   tierName: string;
+  /** Price per ticket in INR. */
   price: number;
+  /** Number of tickets in this booking (defaults to 1). */
+  quantity?: number;
   registrationId: string;
   eventUrl: string;
 }
@@ -99,7 +103,10 @@ export function buildTicketConfirmationEmail(input: TicketEmailInput): {
   const dateDisplay = escapeHtml(input.eventDateDisplay);
   const timeDisplay = escapeHtml(input.eventTimeDisplay);
   const location = escapeHtml(input.locationName ?? "Pune");
-  const priceDisplay = escapeHtml(formatPriceInr(input.price));
+  const quantity = Math.max(1, Math.floor(Number(input.quantity) || 1));
+  const totalPrice = Math.max(0, Number(input.price) || 0) * quantity;
+  const priceDisplay = escapeHtml(formatPriceInr(totalPrice));
+  const isGroup = quantity > 1;
   const bookingId = escapeHtml(input.registrationId);
   const eventUrl = escapeHtml(input.eventUrl);
   const mapUrl = safeHttpUrl(input.mapUrl);
@@ -107,7 +114,7 @@ export function buildTicketConfirmationEmail(input: TicketEmailInput): {
     ? ` · <a href="${escapeHtml(mapUrl)}" style="color:#FF4438;text-decoration:none;">Map</a>`
     : "";
 
-  const subject = `Your ticket is confirmed — ${input.eventName}`;
+  const subject = `${isGroup ? "Your tickets are" : "Your ticket is"} confirmed — ${input.eventName}`;
 
   const html = `<!doctype html>
 <html lang="en">
@@ -131,13 +138,14 @@ export function buildTicketConfirmationEmail(input: TicketEmailInput): {
             <td style="padding:30px 28px 10px;">
               <p style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:1.2;color:#FF4438;">You&apos;re in!</p>
               <h1 style="margin:0 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:1.15;font-weight:900;letter-spacing:-0.5px;color:#F5F3EF;text-transform:uppercase;">${eventName}</h1>
-              <p style="margin:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#c9c4d4;">Hi ${attendeeName}, your ticket is confirmed and your spot is locked in. Show this booking ID at the venue — see you there!</p>
+              <p style="margin:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#c9c4d4;">Hi ${attendeeName}, your ${isGroup ? `${quantity} tickets are` : "ticket is"} confirmed and your ${isGroup ? "spots are" : "spot is"} locked in. Show this booking ID at the venue — see you there!</p>
             </td>
           </tr>
           <tr>
             <td style="padding:0 28px 6px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0f0c15;border:1px solid #2a2438;border-radius:10px;border-collapse:separate;">
                 ${detailRow("Ticket", tierName)}
+                ${isGroup ? detailRow("Quantity", `${quantity} tickets`) : ""}
                 ${detailRow("Date", dateDisplay)}
                 ${detailRow("Time", timeDisplay)}
                 ${detailRow("Venue", `${location}${mapLinkHtml}`)}
@@ -154,7 +162,7 @@ export function buildTicketConfirmationEmail(input: TicketEmailInput): {
           </tr>
           <tr>
             <td style="padding:18px 28px 24px;border-top:1px solid #2a2438;">
-              <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8b8598;">You&apos;re receiving this email because you booked a ticket for this Fleet Pune event. See upcoming runs, matches and meetups at <a href="${SITE_URL}" style="color:#FF4438;text-decoration:none;">fleetpune.in</a>.</p>
+              <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8b8598;">You&apos;re receiving this email because you booked ${isGroup ? "tickets" : "a ticket"} for this Fleet Pune event. See upcoming runs, matches and meetups at <a href="${SITE_URL}" style="color:#FF4438;text-decoration:none;">fleetpune.in</a>.</p>
             </td>
           </tr>
         </table>
@@ -167,20 +175,21 @@ export function buildTicketConfirmationEmail(input: TicketEmailInput): {
   const text = [
     "FLEET PUNE — BOOKING CONFIRMED",
     "",
-    `Hi ${input.attendeeName}, your ticket is confirmed and your spot is locked in.`,
+    `Hi ${input.attendeeName}, your ${isGroup ? `${quantity} tickets are` : "ticket is"} confirmed and your ${isGroup ? "spots are" : "spot is"} locked in.`,
     "",
     `Event: ${input.eventName}`,
     `Ticket: ${input.tierName}`,
+    ...(isGroup ? [`Quantity: ${quantity}`] : []),
     `Date: ${input.eventDateDisplay}`,
     `Time: ${input.eventTimeDisplay}`,
     `Venue: ${input.locationName ?? "Pune"}${mapUrl ? ` (${mapUrl})` : ""}`,
     `Attendee: ${input.attendeeName}`,
-    `Amount: ${formatPriceInr(input.price)}`,
+    `Amount: ${formatPriceInr(totalPrice)}`,
     `Booking ID: ${input.registrationId}`,
     "",
     `View the event page: ${input.eventUrl}`,
     "",
-    "You're receiving this email because you booked a ticket for this Fleet Pune event.",
+    `You're receiving this email because you booked ${isGroup ? "tickets" : "a ticket"} for this Fleet Pune event.`,
     `Upcoming events: ${SITE_URL}/events`,
   ].join("\n");
 
@@ -209,13 +218,42 @@ export async function sendTicketConfirmationEmail(
   }
 
   try {
-    const { data: registration, error: registrationError } = await admin
+    let registration: RegistrationRow | null = null;
+    let registrationError: { code?: string; message: string } | null = null;
+
+    const primary = await admin
       .from("registration")
       .select(
-        "id, event_id, ticket_id, attendee_name, attendee_email, status, qr_token, razorpay_payment_id",
+        "id, event_id, ticket_id, attendee_name, attendee_email, status, qr_token, razorpay_payment_id, quantity",
       )
       .eq("id", registrationId)
       .maybeSingle<RegistrationRow>();
+
+    if (
+      primary.error &&
+      (primary.error.code === "42703" ||
+        primary.error.message.toLowerCase().includes("quantity"))
+    ) {
+      // Legacy fallback if the quantity migration hasn't been run yet.
+      const legacy = await admin
+        .from("registration")
+        .select(
+          "id, event_id, ticket_id, attendee_name, attendee_email, status, qr_token, razorpay_payment_id",
+        )
+        .eq("id", registrationId)
+        .maybeSingle<Omit<RegistrationRow, "quantity">>();
+      registration = legacy.data ? { ...legacy.data, quantity: 1 } : null;
+      registrationError = legacy.error
+        ? { code: legacy.error.code, message: legacy.error.message }
+        : null;
+    } else if (primary.error) {
+      registrationError = {
+        code: primary.error.code,
+        message: primary.error.message,
+      };
+    } else {
+      registration = primary.data;
+    }
 
     if (registrationError) {
       console.error(
@@ -279,6 +317,10 @@ export async function sendTicketConfirmationEmail(
       mapUrl: event.event_map_url,
       tierName: tier?.ticket_name ?? "Ticket",
       price: Number(tier?.ticket_price ?? 0),
+      quantity: Math.max(
+        1,
+        Math.floor(Number(registration.quantity ?? 1) || 1),
+      ),
       registrationId: registration.id,
       eventUrl: eventSlug
         ? `${SITE_URL}/events/${eventSlug}`

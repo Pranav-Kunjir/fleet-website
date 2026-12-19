@@ -49,6 +49,7 @@ import {
   EVENT_PHOTO_BUCKET,
   eventPhotoPathFromPublicUrl,
 } from "@/app/lib/event-photos";
+import type { TicketReleaseMode } from "@/app/lib/db-events";
 
 // Optional quick-pick suggestions; the field accepts any free text.
 const SPORT_SUGGESTIONS = ["Run", "Football", "Cricket", "Badminton", "Social"];
@@ -64,6 +65,7 @@ type EventStatus = (typeof STATUSES)[number]["value"];
 
 const DEFAULT_EVENT_CAP = "20";
 const DEFAULT_EVENT_STATUS: EventStatus = "published";
+const DEFAULT_RELEASE_MODE: TicketReleaseMode = "dynamic";
 const INITIAL_TIER_ID = "tier-1";
 
 /**
@@ -88,6 +90,8 @@ export interface EventFormInitialTier {
   description: string | null;
   capacity: number;
   price: number;
+  isVisible: boolean;
+  maxPerOrder: number;
 }
 
 /** Everything the form needs to edit an existing public.events row. */
@@ -107,6 +111,7 @@ export interface EventFormInitial {
   status: string;
   /** Public URLs from events.event_photos, in display order. */
   photos: string[];
+  ticketReleaseMode: TicketReleaseMode;
   /** Rows from public.ticket_tiers for this event. */
   tiers: EventFormInitialTier[];
 }
@@ -225,6 +230,9 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
   const [status, setStatus] = useState<EventStatus>(
     toInitialStatus(initial?.status),
   );
+  const [releaseMode, setReleaseMode] = useState<TicketReleaseMode>(
+    initial?.ticketReleaseMode ?? DEFAULT_RELEASE_MODE,
+  );
 
   // Photos + ticket tiers. Saved photos have no `file`; newly picked ones do.
   const [photos, setPhotos] = useState<PhotoItem[]>(() =>
@@ -241,6 +249,8 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
           ticket_description: tier.description ?? "",
           ticket_cap: String(tier.capacity),
           ticket_price: String(tier.price),
+          max_per_order: String(tier.maxPerOrder),
+          is_visible: tier.isVisible,
         }))
       : [createInitialTier(INITIAL_TIER_ID)],
   );
@@ -284,6 +294,7 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
     setDriveUrl("");
     setCap(DEFAULT_EVENT_CAP);
     setStatus(DEFAULT_EVENT_STATUS);
+    setReleaseMode(DEFAULT_RELEASE_MODE);
 
     setPhotos([]);
     tierSeq.current = 2;
@@ -335,6 +346,13 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
       const tierPrice = Number.parseInt(tier.ticket_price || "0", 10);
       if (!Number.isFinite(tierPrice) || tierPrice < 0) {
         toast.error(`Ticket tier ${index + 1} has an invalid price.`);
+        return;
+      }
+      const tierMaxPerOrder = Number.parseInt(tier.max_per_order, 10);
+      if (!Number.isFinite(tierMaxPerOrder) || tierMaxPerOrder < 1) {
+        toast.error(
+          `Ticket tier ${index + 1} needs a max-per-order of at least 1.`,
+        );
         return;
       }
     }
@@ -413,6 +431,7 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
         event_cap: finalCap,
         event_status: status,
         event_photos: photoUrls,
+        ticket_release_mode: releaseMode,
       };
 
       let eventId: string;
@@ -460,15 +479,24 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
           ticket_description: string | null;
           ticket_cap: number;
           ticket_price: number;
+          max_per_order: number;
+          is_visible: boolean;
+          release_order: number;
         }> = [];
         const inserts: TicketTierDraft[] = [];
+        const releaseOrderByLocalId = new Map(
+          tiersSnapshot.map((tier, index) => [tier.id, index]),
+        );
 
-        for (const tier of tiersSnapshot) {
+        for (const [index, tier] of tiersSnapshot.entries()) {
           const values = {
             ticket_name: tier.ticket_name.trim(),
             ticket_description: tier.ticket_description.trim() || null,
             ticket_cap: Number.parseInt(tier.ticket_cap, 10),
             ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+            max_per_order: Number.parseInt(tier.max_per_order, 10),
+            is_visible: tier.is_visible,
+            release_order: index,
           };
           if (existingIds.has(tier.id)) {
             keptIds.add(tier.id);
@@ -515,6 +543,9 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
               ticket_description: tier.ticket_description.trim() || null,
               ticket_cap: Number.parseInt(tier.ticket_cap, 10),
               ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+              max_per_order: Number.parseInt(tier.max_per_order, 10),
+              is_visible: tier.is_visible,
+              release_order: releaseOrderByLocalId.get(tier.id) ?? 0,
             })
             .select("id")
             .single();
@@ -532,12 +563,15 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
           id: idByLocalId.get(tier.id) ?? tier.id,
         }));
       } else {
-        const tierRows = tiersSnapshot.map((tier) => ({
+        const tierRows = tiersSnapshot.map((tier, index) => ({
           event_id: eventId,
           ticket_name: tier.ticket_name.trim(),
           ticket_description: tier.ticket_description.trim() || null,
           ticket_cap: Number.parseInt(tier.ticket_cap, 10),
           ticket_price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+          max_per_order: Number.parseInt(tier.max_per_order, 10),
+          is_visible: tier.is_visible,
+          release_order: index,
         }));
 
         const { error: tiersError } = await supabase
@@ -601,12 +635,15 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
           capacity: finalCap,
           status,
           photos: photoUrls,
+          ticketReleaseMode: releaseMode,
           tiers: syncedTiers.map((tier) => ({
             id: tier.id,
             name: tier.ticket_name.trim(),
             description: tier.ticket_description.trim() || null,
             capacity: Number.parseInt(tier.ticket_cap, 10),
             price: Number.parseInt(tier.ticket_price || "0", 10) || 0,
+            isVisible: tier.is_visible,
+            maxPerOrder: Number.parseInt(tier.max_per_order, 10),
           })),
         };
 
@@ -1004,9 +1041,41 @@ export default function EventForm({ initial }: { initial?: EventFormInitial }) {
           <FormSection
             step="05"
             title="Ticket tiers"
-            description="Every tier here is saved to public.ticket_tiers for this event."
+            description="Saved to public.ticket_tiers. Choose whether all visible tiers appear together or release dynamically one at a time."
             icon={<Ticket className="size-4" aria-hidden="true" />}
           >
+            <div className="mb-5 space-y-2">
+              <Label htmlFor="ticket_release_mode" className={labelClass}>
+                Ticket release mode
+              </Label>
+              <Select
+                value={releaseMode}
+                onValueChange={(value) =>
+                  setReleaseMode(value as TicketReleaseMode)
+                }
+              >
+                <SelectTrigger
+                  id="ticket_release_mode"
+                  className={selectTriggerClass}
+                >
+                  <SelectValue placeholder="Choose a release mode" />
+                </SelectTrigger>
+                <SelectContent className={selectContentClass}>
+                  <SelectItem value="dynamic" className={selectItemClass}>
+                    Dynamic release — one tier at a time
+                  </SelectItem>
+                  <SelectItem value="standard" className={selectItemClass}>
+                    Standard — show all visible tiers
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs leading-relaxed text-white/40">
+                {releaseMode === "dynamic"
+                  ? "Only the first visible tier (in the order below) is shown. When it sells out completely, the next visible tier appears automatically."
+                  : "Every tier marked visible is shown at once. Hidden tiers stay private. Use the arrows inside each tier to change order."}
+              </p>
+            </div>
+
             <TicketTierBuilder
               tiers={tiers}
               onChange={setTiers}

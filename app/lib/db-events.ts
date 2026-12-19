@@ -29,18 +29,24 @@ function createPublicClient() {
   );
 }
 
-const EVENT_COLUMNS =
+const EVENT_BASE_COLUMNS =
   "id, event_name, event_slug, event_sport, event_description, event_date, event_start_time, event_end_time, event_location_name, event_map_url, event_drive, event_cap, event_status, event_photos, created_at";
+const EVENT_COLUMNS = `${EVENT_BASE_COLUMNS}, ticket_release_mode`;
 
-const TIER_COLUMNS =
+const TIER_BASE_COLUMNS =
   "id, event_id, ticket_name, ticket_description, ticket_cap, ticket_price, reserved_count, created_at";
+const TIER_COLUMNS = `${TIER_BASE_COLUMNS}, is_visible, max_per_order, release_order`;
 
 /**
  * Event page query: pulls the event row and its ticket tiers through the
  * ticket_tiers.event_id foreign key in ONE PostgREST round trip instead of
- * separate events → ticket_tiers requests.
+ * separate events → ticket_tiers requests. The BASE variant keeps the app
+ * working if the dynamic-release SQL migration hasn't been run yet.
  */
 const PUBLIC_EVENT_DETAIL_COLUMNS = `${EVENT_COLUMNS}, ticket_tiers(${TIER_COLUMNS})`;
+const PUBLIC_EVENT_DETAIL_BASE_COLUMNS = `${EVENT_BASE_COLUMNS}, ticket_tiers(${TIER_BASE_COLUMNS})`;
+
+export type TicketReleaseMode = "standard" | "dynamic";
 
 export interface DbEvent {
   id: string;
@@ -60,6 +66,12 @@ export interface DbEvent {
   status: string;
   photos: string[];
   createdAt: string;
+  /**
+   * 'dynamic' shows one visible ticket tier at a time (next visible tier
+   * appears when the current one sells out); 'standard' shows every visible
+   * tier at once.
+   */
+  ticketReleaseMode: TicketReleaseMode;
 }
 
 export interface DbTicketTier {
@@ -70,9 +82,16 @@ export interface DbTicketTier {
   capacity: number;
   price: number;
   reservedCount: number;
+  createdAt: string;
+  /** Admin visibility toggle — hidden tiers are never shown/purchasable. */
+  isVisible: boolean;
+  /** Maximum tickets a buyer may purchase in one order for this tier. */
+  maxPerOrder: number;
+  /** Order used by dynamic release (and by admin tier ordering). */
+  releaseOrder: number;
   /**
    * Live seats left from public.get_event_availability() — counts confirmed
-   * registrations plus unexpired pending holds. Falls back to
+   * registrations (× quantity) plus unexpired pending holds. Falls back to
    * capacity − reserved_count when the availability RPC isn't installed yet.
    */
   spotsLeft: number;
@@ -93,6 +112,7 @@ interface DbEventRow {
   event_cap: number | null;
   event_status: string | null;
   event_photos: unknown;
+  ticket_release_mode?: string | null;
   created_at: string | null;
 }
 
@@ -104,7 +124,25 @@ interface DbTicketTierRow {
   ticket_cap: number;
   ticket_price: number;
   reserved_count: number;
+  is_visible?: boolean | null;
+  max_per_order?: number | null;
+  release_order?: number | null;
   created_at?: string | null;
+}
+
+function isMissingTicketSchemaError(
+  error: { code?: string | null; message?: string | null } | null,
+): boolean {
+  if (!error) return false;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
+  const message = (error.message ?? "").toLowerCase();
+  return (
+    message.includes("ticket_release_mode") ||
+    message.includes("is_visible") ||
+    message.includes("max_per_order") ||
+    message.includes("release_order") ||
+    message.includes("quantity")
+  );
 }
 
 function normalizePhotos(value: unknown): string[] {
@@ -139,11 +177,25 @@ function mapEventRow(row: DbEventRow): DbEvent {
     status: row.event_status ?? "published",
     photos: normalizePhotos(row.event_photos),
     createdAt: row.created_at ?? "",
+    ticketReleaseMode:
+      row.ticket_release_mode === "dynamic" ? "dynamic" : "standard",
   };
 }
 
-function mapTierRow(row: DbTicketTierRow): DbTicketTier {
+function mapTierRow(
+  row: DbTicketTierRow,
+  fallbackReleaseOrder = 0,
+): DbTicketTier {
   const reserved = row.reserved_count ?? 0;
+  const rawMaxPerOrder = Number(row.max_per_order);
+  const maxPerOrder =
+    Number.isFinite(rawMaxPerOrder) && rawMaxPerOrder >= 1
+      ? Math.floor(rawMaxPerOrder)
+      : 5;
+  const rawReleaseOrder = Number(row.release_order);
+  const releaseOrder = Number.isFinite(rawReleaseOrder)
+    ? Math.floor(rawReleaseOrder)
+    : fallbackReleaseOrder;
   return {
     id: row.id,
     eventId: row.event_id,
@@ -152,8 +204,25 @@ function mapTierRow(row: DbTicketTierRow): DbTicketTier {
     capacity: row.ticket_cap,
     price: row.ticket_price,
     reservedCount: reserved,
+    createdAt: row.created_at ?? "",
+    isVisible: row.is_visible ?? true,
+    maxPerOrder,
+    releaseOrder,
     spotsLeft: Math.max(0, (row.ticket_cap ?? 0) - reserved),
   };
+}
+
+/** Shared tier ordering: release order, then price, creation time, id. */
+export function compareTicketTierOrder(
+  a: DbTicketTier,
+  b: DbTicketTier,
+): number {
+  return (
+    a.releaseOrder - b.releaseOrder ||
+    a.price - b.price ||
+    a.createdAt.localeCompare(b.createdAt) ||
+    a.id.localeCompare(b.id)
+  );
 }
 
 /**
@@ -176,7 +245,7 @@ async function loadPublicEvents(): Promise<DbEvent[]> {
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("events")
-    .select(EVENT_COLUMNS)
+    .select(EVENT_BASE_COLUMNS)
     .in("event_status", [...PUBLIC_EVENT_STATUSES])
     .order("event_date", { ascending: false, nullsFirst: false })
     .order("event_start_time", { ascending: false, nullsFirst: false });
@@ -292,10 +361,12 @@ async function loadPublicEventBySlug(
 
     const event = mapEventRow(payload.event);
     cacheTag(`event-id:${event.id}`);
-    const tiers = (payload.tiers ?? []).map((row) => ({
-      ...mapTierRow(row),
-      spotsLeft: Math.max(0, Number(row.spots_left ?? 0) || 0),
-    }));
+    const tiers = (payload.tiers ?? [])
+      .map((row, index) => ({
+        ...mapTierRow(row, index),
+        spotsLeft: Math.max(0, Number(row.spots_left ?? 0) || 0),
+      }))
+      .sort(compareTicketTierOrder);
     return { event, tiers };
   }
 
@@ -309,14 +380,23 @@ async function loadPublicEventBySlug(
     );
   }
 
-  // Fallback (migration not applied yet): embedded event+tiers, then RPC.
-  const { data, error } = await supabase
-    .from("events")
-    .select(PUBLIC_EVENT_DETAIL_COLUMNS)
-    .eq("event_slug", slug)
-    .in("event_status", [...PUBLIC_EVENT_STATUSES])
-    .limit(1);
+  // Fallback (new RPC not applied yet): embedded event+tiers, then RPC.
+  // If the dynamic-release columns aren't installed yet, retry with the
+  // legacy column set so the public page keeps working until the SQL runs.
+  const fetchDetail = async (columns: string) =>
+    supabase
+      .from("events")
+      .select(columns)
+      .eq("event_slug", slug)
+      .in("event_status", [...PUBLIC_EVENT_STATUSES])
+      .limit(1);
 
+  let detailResult = await fetchDetail(PUBLIC_EVENT_DETAIL_COLUMNS);
+  if (detailResult.error && isMissingTicketSchemaError(detailResult.error)) {
+    detailResult = await fetchDetail(PUBLIC_EVENT_DETAIL_BASE_COLUMNS);
+  }
+
+  const { data, error } = detailResult;
   if (error) {
     console.error(`[events] Could not load event "${slug}": ${error.message}`);
     return null;
@@ -326,17 +406,14 @@ async function loadPublicEventBySlug(
     ticket_tiers?: DbTicketTierRow[] | null;
   };
 
-  const row = ((data ?? []) as DbEventDetailRow[])[0];
+  const row = ((data ?? []) as unknown as DbEventDetailRow[])[0];
   if (!row) return null;
 
   const event = mapEventRow(row);
   cacheTag(`event-id:${event.id}`);
-  const tierRows = [...(row.ticket_tiers ?? [])].sort(
-    (a, b) =>
-      (a.ticket_price ?? 0) - (b.ticket_price ?? 0) ||
-      (a.created_at ?? "").localeCompare(b.created_at ?? ""),
-  );
-  const tiers = tierRows.map(mapTierRow);
+  const tiers = [...(row.ticket_tiers ?? [])]
+    .map((tierRow, index) => mapTierRow(tierRow, index))
+    .sort(compareTicketTierOrder);
   if (tiers.length === 0) return { event, tiers };
 
   const { data: availability, error: availabilityError } = await supabase.rpc(
@@ -389,28 +466,39 @@ export async function getAdminEventById(
   // and its auth Date.now() checks out of any prerender pass.
   await io();
   const supabase = createClient(await cookies());
-  const { data, error } = await supabase
-    .from("events")
-    .select(EVENT_COLUMNS)
-    .eq("id", id)
-    .limit(1);
+
+  const fetchEvent = async (columns: string) =>
+    supabase.from("events").select(columns).eq("id", id).limit(1);
+
+  let eventResult = await fetchEvent(EVENT_COLUMNS);
+  if (eventResult.error && isMissingTicketSchemaError(eventResult.error)) {
+    eventResult = await fetchEvent(EVENT_BASE_COLUMNS);
+  }
+  const { data, error } = eventResult;
 
   if (error) {
     console.error(`[events] Could not load event ${id}: ${error.message}`);
     return null;
   }
 
-  const row = ((data ?? []) as DbEventRow[])[0];
+  const row = ((data ?? []) as unknown as DbEventRow[])[0];
   if (!row) return null;
 
   const event = mapEventRow(row);
 
-  const { data: tierData, error: tierError } = await supabase
-    .from("ticket_tiers")
-    .select(TIER_COLUMNS)
-    .eq("event_id", event.id)
-    .order("ticket_price", { ascending: true })
-    .order("created_at", { ascending: true });
+  const fetchTiers = async (columns: string) =>
+    supabase
+      .from("ticket_tiers")
+      .select(columns)
+      .eq("event_id", event.id)
+      .order("ticket_price", { ascending: true })
+      .order("created_at", { ascending: true });
+
+  let tierResult = await fetchTiers(TIER_COLUMNS);
+  if (tierResult.error && isMissingTicketSchemaError(tierResult.error)) {
+    tierResult = await fetchTiers(TIER_BASE_COLUMNS);
+  }
+  const { data: tierData, error: tierError } = tierResult;
 
   if (tierError) {
     console.error(
@@ -418,7 +506,9 @@ export async function getAdminEventById(
     );
   }
 
-  const tiers = ((tierData ?? []) as DbTicketTierRow[]).map(mapTierRow);
+  const tiers = ((tierData ?? []) as unknown as DbTicketTierRow[])
+    .map((tierRow, index) => mapTierRow(tierRow, index))
+    .sort(compareTicketTierOrder);
   return { event, tiers };
 }
 

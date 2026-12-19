@@ -7,6 +7,7 @@ import AdminEventActions from "@/components/events/AdminEventActions";
 import EventGallery from "@/components/events/EventGallery";
 import TicketPurchaseSection from "@/components/events/TicketPurchaseSection";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
+import { resolvePublicTickets } from "@/app/lib/ticket-release";
 import { getBreadcrumbSchema } from "@/app/lib/structured-data";
 import {
   formatEventDate,
@@ -37,6 +38,9 @@ export default function DbEventDetail({
   const location = event.locationName ?? "Pune";
   const isCompleted = event.status === "completed";
   const canPurchase = !past && event.status === "published";
+  // Visibility + dynamic-release selection happens server-side so hidden or
+  // not-yet-released tiers never reach the visitor's page payload.
+  const publicTickets = resolvePublicTickets(event, tiers);
 
   const breadcrumbJsonLd = getBreadcrumbSchema([
     { name: "Home", path: "/" },
@@ -195,17 +199,11 @@ export default function DbEventDetail({
 
             {/* Main column — Tickets first so buying doesn't need a long scroll */}
             <div className="flex flex-col gap-8 lg:col-span-7 lg:col-start-1 lg:row-start-1">
-              {tiers.length > 0 && (
+              {publicTickets.hasVisibleTiers && (
                 <TicketPurchaseSection
                   event={{ id: event.id, slug: event.slug, name: event.name }}
-                  tiers={tiers.map((tier) => ({
-                    id: tier.id,
-                    name: tier.name,
-                    description: tier.description,
-                    capacity: tier.capacity,
-                    price: tier.price,
-                    spotsLeft: tier.spotsLeft,
-                  }))}
+                  tiers={publicTickets.tiers}
+                  soldOut={publicTickets.soldOut}
                   canPurchase={canPurchase}
                 />
               )}
