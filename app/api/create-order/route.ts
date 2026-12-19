@@ -19,6 +19,7 @@ interface RegistrationRow {
   status: string | null;
   hold_expires_at: string | null;
   razorpay_order_id: string | null;
+  quantity?: number | null;
 }
 
 function getRazorpayCredentials() {
@@ -150,13 +151,36 @@ async function createOrderForRegistration(
     );
   }
 
-  const { data: registration, error: regError } = await admin
+  type LegacyRegistrationRow = Omit<RegistrationRow, "quantity">;
+  const registrationResult = await admin
     .from("registration")
     .select(
-      "id, event_id, ticket_id, status, hold_expires_at, razorpay_order_id",
+      "id, event_id, ticket_id, status, hold_expires_at, razorpay_order_id, quantity",
     )
     .eq("id", registrationId)
     .maybeSingle<RegistrationRow>();
+
+  let registration = registrationResult.data;
+  let regError = registrationResult.error;
+
+  // Keep working if the quantity column migration hasn't been run yet.
+  if (
+    regError &&
+    (regError.code === "42703" ||
+      regError.message.toLowerCase().includes("quantity"))
+  ) {
+    const legacyResult = await admin
+      .from("registration")
+      .select(
+        "id, event_id, ticket_id, status, hold_expires_at, razorpay_order_id",
+      )
+      .eq("id", registrationId)
+      .maybeSingle<LegacyRegistrationRow>();
+    regError = legacyResult.error;
+    registration = legacyResult.data
+      ? { ...legacyResult.data, quantity: 1 }
+      : null;
+  }
 
   if (regError) {
     console.error("[create-order] registration lookup failed:", regError.message);
@@ -264,7 +288,11 @@ async function createOrderForRegistration(
     );
   }
 
-  const amount = Math.round(Number(tier.ticket_price) * 100);
+  const quantity = Math.max(
+    1,
+    Math.floor(Number(registration.quantity ?? 1) || 1),
+  );
+  const amount = Math.round(Number(tier.ticket_price) * quantity * 100);
   if (!Number.isFinite(amount) || amount < 100) {
     return NextResponse.json(
       { error: "This ticket does not need an online payment." },
@@ -303,6 +331,7 @@ async function createOrderForRegistration(
         event_id: registration.event_id,
         ticket_id: registration.ticket_id,
         ticket_name: tier.ticket_name,
+        quantity: String(quantity),
       },
     });
 

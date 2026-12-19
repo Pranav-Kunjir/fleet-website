@@ -233,52 +233,7 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
       />
 
       <main className="relative z-10 flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-8 pt-28 sm:pt-36 pb-16 sm:pb-24">
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Breadcrumb"
-          className="text-[12px] font-bold uppercase tracking-wider text-white/60 mb-6"
-        >
-          <ol className="flex flex-wrap items-center gap-2">
-            <li>
-              <Link href="/" className="hover:text-white transition-colors">
-                Home
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li>
-              <Link
-                href="/events"
-                className="hover:text-white transition-colors"
-              >
-                Events
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-[#FF4438]">
-              {event.title}
-            </li>
-          </ol>
-        </nav>
-
         <article>
-          {/* Status & Sport Badges */}
-          <div className="flex flex-wrap items-center gap-2.5 mb-4">
-            <span className="bg-white/10 text-[#F5F3EF] text-[11px] font-extrabold uppercase tracking-wider px-3 py-1">
-              {event.sport} · Pune
-            </span>
-            <span
-              className={`text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 ${
-                expired
-                  ? "bg-white/15 text-white/80"
-                  : "bg-[#FF4438] text-white"
-              }`}
-            >
-              {expired
-                ? "Past Event · Completed"
-                : "Active Community Session"}
-            </span>
-          </div>
-
           {/* Single Clear H1 */}
           <h1 className="font-sans font-black uppercase text-[34px] sm:text-[52px] md:text-[62px] leading-[0.94] tracking-[-0.04em] text-[#F5F3EF] mb-6">
             {event.name}
@@ -295,10 +250,58 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
             />
           </div>
 
-          {/* Event Key Details + Description Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 items-start">
-            {/* Left: Description & Registration Info */}
-            <div className="lg:col-span-7 flex flex-col gap-6">
+          {/* Mobile order: Session Details → About → Registration.
+              Desktop: About + Registration left, Session Details right. */}
+          <div className="grid grid-cols-1 items-start gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-10">
+            <aside
+              aria-label="Event Schedule and Location"
+              className="flex flex-col gap-4 border border-white/10 bg-[#16131d] p-4 sm:gap-5 sm:p-6 lg:sticky lg:top-28 lg:col-span-5 lg:col-start-8 lg:row-start-1"
+            >
+              <h2 className="border-b border-white/10 pb-3 font-sans text-[17px] font-black uppercase tracking-[-0.02em] text-[#F5F3EF] sm:text-[18px]">
+                Session Details
+              </h2>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:gap-y-5">
+                <div className="col-span-2">
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Date &amp; Schedule
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    {event.dateDisplay}
+                    {expired ? " (Completed)" : ""}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/70 sm:text-[13.5px]">
+                    {event.timeDisplay}
+                  </p>
+                </div>
+
+                <div className="col-span-2">
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Venue &amp; Location
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    {event.venueName}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/70 sm:text-[13.5px]">
+                    {event.locality}, {event.city}
+                  </p>
+                </div>
+
+                <div className="col-span-2">
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Organiser
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    Fleet Pune (@fleet.pune)
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/70 sm:text-[13.5px]">
+                    Pune Sports &amp; Social Community
+                  </p>
+                </div>
+              </div>
+            </aside>
+
+            <div className="flex flex-col gap-8 lg:col-span-7 lg:col-start-1 lg:row-start-1">
               <section aria-labelledby="event-about-heading">
                 <h2
                   id="event-about-heading"
@@ -313,7 +316,7 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
 
               <section
                 aria-labelledby="event-registration-heading"
-                className="bg-[#16131d] border border-white/10 p-5 sm:p-6"
+                className="bg-[#16131d] border border-white/10 p-4 sm:p-6"
               >
                 <h2
                   id="event-registration-heading"
@@ -323,13 +326,13 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
                     ? "Past Event — Join Upcoming Fleet Sessions"
                     : "Registration & How to Join"}
                 </h2>
-                <p className="text-[14.5px] leading-[1.65] text-white/75 mb-5">
+                <p className="text-[14px] sm:text-[14.5px] leading-[1.65] text-white/75 mb-5">
                   {expired
                     ? `This session on ${event.dateDisplay} at ${event.venueName} has concluded. Follow Fleet Pune on AroundU or join our WhatsApp crew to get notified about upcoming runs and weekend sports meetups in Pune.`
                     : event.registrationInfo}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                   <SlideArrowButton
                     label={
                       expired ? "UPCOMING ON AROUNDU" : event.registrationLabel
@@ -349,53 +352,6 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
                 </div>
               </section>
             </div>
-
-            {/* Right: Structured Event Metadata Box */}
-            <aside
-              aria-label="Event Schedule and Location"
-              className="lg:col-span-5 bg-[#16131d] border border-white/10 p-5 sm:p-6 flex flex-col gap-5"
-            >
-              <h2 className="font-sans font-black uppercase text-[18px] tracking-[-0.02em] text-[#F5F3EF] pb-3 border-b border-white/10">
-                Session Details
-              </h2>
-
-              <div>
-                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438] mb-1">
-                  Date &amp; Schedule
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  {event.dateDisplay}
-                  {expired ? " (Completed)" : ""}
-                </p>
-                <p className="text-[13.5px] text-white/70 mt-0.5">
-                  {event.timeDisplay}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438] mb-1">
-                  Venue &amp; Location
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  {event.venueName}
-                </p>
-                <p className="text-[13.5px] text-white/70 mt-0.5">
-                  {event.locality}, {event.city}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438] mb-1">
-                  Organiser
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  Fleet Pune (@fleet.pune)
-                </p>
-                <p className="text-[13.5px] text-white/70 mt-0.5">
-                  Pune Sports &amp; Social Community
-                </p>
-              </div>
-            </aside>
           </div>
         </article>
 

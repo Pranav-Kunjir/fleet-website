@@ -58,23 +58,6 @@ export default function LegalPage({ document }: { document: LegalDocument }) {
       />
 
       <main className="relative z-10 flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-8 pt-28 sm:pt-36 pb-16 sm:pb-24">
-        <nav
-          aria-label="Breadcrumb"
-          className="text-[12px] font-bold uppercase tracking-wider text-white/60 mb-6"
-        >
-          <ol className="flex items-center gap-2">
-            <li>
-              <Link href="/" className="hover:text-white transition-colors">
-                Home
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-[#FF4438]">
-              {document.title}
-            </li>
-          </ol>
-        </nav>
-
         <header className="max-w-[820px] mb-10 sm:mb-14">
           <p className="font-serif text-[22px] sm:text-[28px] leading-tight text-[#FF4438] mb-2">
             Fleet Pune · Legal

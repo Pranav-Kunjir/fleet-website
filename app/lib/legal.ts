@@ -1,5 +1,5 @@
-export const LEGAL_EFFECTIVE_DATE = "2026-12-10";
-export const LEGAL_EFFECTIVE_DATE_LABEL = "10 December 2026";
+export const LEGAL_EFFECTIVE_DATE = "2026-12-19";
+export const LEGAL_EFFECTIVE_DATE_LABEL = "19 December 2026";
 
 export interface LegalSection {
   id: string;
@@ -46,10 +46,11 @@ export const PRIVACY_POLICY: LegalDocument = {
       title: "Information we collect",
       bullets: [
         "Identity and contact details, such as your name, age confirmation, phone number, email address if you provide one, and Instagram or WhatsApp username.",
+        "Booking and ticket details, such as the event and ticket tier you select, attendee name, email address and phone number, registration status, booking ID, and Razorpay order or payment reference numbers.",
         "Event and RSVP information, including the session you select, attendance history, booking status, team preferences, and information you choose to share with organisers.",
         "Messages, feedback, reviews, photos, or videos that you send to us, share in a Fleet Pune community channel, or publicly tag us in.",
         "Health, accessibility, or emergency-contact information when you voluntarily provide it so we can support your participation or respond to an emergency.",
-        "Payment and booking information for paid events. The Fleet Pune website does not collect or store card numbers, UPI PINs, banking credentials, or similar payment secrets. Payments and refunds are handled by AroundU or the organiser named in the event listing.",
+        "Payment and booking information for paid events. Payments for tickets bought on fleetpune.in are processed by our payment gateway partner, Razorpay. The Fleet Pune website does not collect or store card numbers, UPI PINs, banking credentials, or similar payment secrets; those details are handled directly by Razorpay under its own terms and privacy policy.",
         "Technical information generated when the website is used, such as IP address, browser and device type, pages requested, approximate general location derived from the IP address, referring links, timestamps, and diagnostic logs processed by our hosting providers.",
       ],
       paragraphs: [
@@ -149,10 +150,11 @@ export const TERMS_AND_CONDITIONS: LegalDocument = {
   shortTitle: "Terms",
   path: "/terms-and-conditions",
   description:
-    "Read the terms for using Fleet Pune's website, joining community channels and attending sports and social events, including RSVPs, paid bookings, cancellations, safety and participant conduct.",
+    "Read the terms for using Fleet Pune's website, joining community channels and attending sports and social events, including RSVPs, ticket purchases, non-refundable ticket policy, injury risk and participation waiver, cancellations, safety and participant conduct.",
   intro: [
     "These Terms & Conditions govern your use of www.fleetpune.in and your participation in Fleet Pune community channels, sports sessions, and social activities (“Activities”). Fleet Pune is a Pune-based sports and social community (“Fleet Pune”, “we”, “us”, or “our”).",
-    "By using the website, joining a Fleet Pune community channel, or registering for or attending an Activity, you agree to these terms. If you do not agree, do not use the website or participate in the Activity.",
+    "By using the website, joining a Fleet Pune community channel, or registering for, buying a ticket for, or attending an Activity, you agree to these terms. If you do not agree, do not use the website or participate in the Activity.",
+    "Ticket purchases made on fleetpune.in are also subject to our payment, non-refundable ticket, and participation-at-own-risk terms below.",
   ],
   sections: [
     {
@@ -186,18 +188,21 @@ export const TERMS_AND_CONDITIONS: LegalDocument = {
       id: "fees-and-payments",
       title: "Event fees, bookings, and payments",
       paragraphs: [
-        "Fleet Pune hosts a mix of free and paid Activities. Where a fee applies, the event listing or booking page will state the price, what is included, available slots, payment deadline, and cancellation or refund conditions before you book.",
-        "Payments for paid events are processed by AroundU or the organiser named in the event listing. The Fleet Pune website does not take payments or store card or banking credentials. Third-party payment charges and platform terms may apply.",
-        "Paid bookings are subject to the applicable event and provider terms. If you do not understand a charge or refund condition, clarify it with the organiser or booking provider before paying.",
+        "Fleet Pune hosts a mix of free and paid Activities. Where a fee applies, the event page or checkout states the ticket tier, price in Indian Rupees (INR), available slots, and any inclusions or conditions before you reserve.",
+        "Paid tickets bought on fleetpune.in are processed by our payment gateway partner, Razorpay. The Fleet Pune website does not collect or store card numbers, UPI PINs, banking credentials, or similar payment secrets; payment details are handled directly by Razorpay under its own terms and privacy policy.",
+        "When you reserve a paid ticket, we hold your seat for up to 10 minutes while you complete payment. If payment is not completed in time, the hold expires and the seat is released automatically. Your booking is confirmed only after we verify the payment; free tickets are confirmed immediately.",
+        "A confirmation email is sent to the email address you provide. Check that your attendee name, email address, phone number, and ticket tier are correct before paying. Ticket prices and any platform charges are as shown at checkout.",
       ],
     },
     {
       id: "cancellations-and-changes",
-      title: "Cancellations, postponements, and refunds",
+      title: "Cancellations, no refunds, and event changes",
       paragraphs: [
-        "An Activity may be changed, postponed, combined with another session, or cancelled because of weather, poor air quality, venue availability, safety concerns, regulatory requirements, emergencies, insufficient participation, or other circumstances beyond reasonable control.",
-        "Organisers will try to give reasonable notice through the available communication channels. Depending on the circumstances, we may offer an alternative session, credit, or refund in accordance with the event terms, the booking provider's rules, and applicable law.",
-        "If you cannot attend, notify the organiser or booking provider as early as possible. Refund eligibility, deadlines, waitlist rules, and no-show consequences will be those disclosed for the event, subject to applicable law.",
+        "All ticket purchases are final. Tickets are non-refundable and non-transferable, except where Fleet Pune cancels the event without offering a rescheduled date or alternative session, or where applicable law requires a refund.",
+        "No refunds or credits are provided for no-shows, late arrival, change of mind, inability to attend, early departure, or failing to complete payment before a seat hold expires.",
+        "An Activity may be changed, postponed, combined with another session, relocated, or cancelled because of weather, poor air quality, venue availability, safety concerns, regulatory requirements, emergencies, insufficient participation, or other circumstances beyond reasonable control. If Fleet Pune reschedules or changes an event, your ticket remains valid for the revised date, time, or venue where reasonably possible. If you cannot attend the revised event, any credit, transfer, or refund will be at Fleet Pune's discretion except where applicable law requires otherwise.",
+        "If an event is cancelled by Fleet Pune without a replacement session, we will notify you using the contact details you provided and handle eligible refunds or credits within a reasonable period. Approved refunds are processed to the original payment method and may exclude non-refundable payment-gateway charges to the extent permitted by law.",
+        "If you cannot attend, notify the organiser as early as possible. Unless stated otherwise on the event page, your ticket remains non-refundable.",
       ],
     },
     {
@@ -216,12 +221,12 @@ export const TERMS_AND_CONDITIONS: LegalDocument = {
     },
     {
       id: "health-and-safety",
-      title: "Health, fitness, and safety",
+      title: "Health, fitness, safety, and injury risk",
       paragraphs: [
-        "Running, football, cricket, badminton, pickleball, cycling, and other Activities involve physical exertion and risks such as falls, collisions, muscle strain, dehydration, weather exposure, and road or traffic hazards. Participation is voluntary.",
-        "You are responsible for deciding whether you are medically fit to take part, warming up appropriately, staying hydrated, using suitable equipment, and following traffic, venue, and safety instructions. Stop participating and seek appropriate help if you feel unwell or unsafe.",
-        "Tell an organiser about a relevant medical condition, injury, accessibility need, or emergency contact when necessary for your safety. Organisers are not providing medical advice or continuous medical supervision unless expressly stated for an event.",
-        "We will take reasonable care in organising Activities, but we cannot eliminate all risks. Nothing in these terms excludes or limits liability for death or personal injury caused by negligence, fraud, gross negligence, wilful misconduct, or any liability that cannot lawfully be excluded or limited.",
+        "Running, football, cricket, badminton, pickleball, cycling, and other Activities involve physical exertion and risks such as falls, collisions, muscle strain, dehydration, weather exposure, and road or traffic hazards. Participation is voluntary and entirely at your own risk.",
+        "By registering for, buying a ticket for, or attending an Activity, you confirm that you are medically fit to take part and that you have consulted a doctor where appropriate. You are responsible for warming up, staying hydrated, using suitable equipment, following venue, sport, traffic and safety instructions, and stopping immediately if you feel unwell or unsafe.",
+        "You must tell an organiser about any relevant medical condition, injury, accessibility need, or emergency contact when necessary for your safety. Organisers are not providing medical advice or continuous medical supervision unless expressly stated for an event.",
+        "To the fullest extent permitted by law, Fleet Pune, its organisers, volunteers, venue partners, and sponsors are not responsible or liable for any injury, illness, death, accident, loss, theft, or damage to person or property arising before, during, or after an Activity, including injuries resulting from the ordinary risks of sport, falls, collisions, overexertion, weather, road or venue conditions, or the conduct of other participants. Nothing in these terms excludes or limits liability that cannot lawfully be excluded or limited, including liability for fraud, gross negligence, wilful misconduct, death or personal injury caused by negligence, or any statutory rights you may have.",
       ],
     },
     {

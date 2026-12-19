@@ -50,12 +50,15 @@ export default async function EditEventPage({
     capacity: event.capacity,
     status: event.status,
     photos: event.photos,
+    ticketReleaseMode: event.ticketReleaseMode,
     tiers: tiers.map((tier) => ({
       id: tier.id,
       name: tier.name,
       description: tier.description,
       capacity: tier.capacity,
       price: tier.price,
+      isVisible: tier.isVisible,
+      maxPerOrder: tier.maxPerOrder,
     })),
   };
 

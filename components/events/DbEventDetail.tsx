@@ -1,4 +1,3 @@
-import Link from "next/link";
 import Navbar, { BrandLogo } from "@/components/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import SlideArrowButton from "@/components/ui/SlideArrowButton";
@@ -8,6 +7,7 @@ import AdminEventActions from "@/components/events/AdminEventActions";
 import EventGallery from "@/components/events/EventGallery";
 import TicketPurchaseSection from "@/components/events/TicketPurchaseSection";
 import { FLEET_SOCIAL_LINKS, SITE_NAME, SITE_URL } from "@/app/lib/site";
+import { resolvePublicTickets } from "@/app/lib/ticket-release";
 import { getBreadcrumbSchema } from "@/app/lib/structured-data";
 import {
   formatEventDate,
@@ -37,20 +37,10 @@ export default function DbEventDetail({
   const timeDisplay = formatEventTimeRange(event.startTime, event.endTime);
   const location = event.locationName ?? "Pune";
   const isCompleted = event.status === "completed";
-  const isSoldOut = event.status === "sold_out";
-
-  let statusLabel = "Upcoming Event";
-  let statusClass = "bg-[#FF4438] text-white";
-  if (isCompleted) {
-    statusLabel = "Past Event · Completed";
-    statusClass = "bg-white/15 text-white/80";
-  } else if (past) {
-    statusLabel = "Past Event";
-    statusClass = "bg-white/15 text-white/80";
-  } else if (isSoldOut) {
-    statusLabel = "Sold Out";
-    statusClass = "bg-[#F5F3EF] text-[#0d0a12]";
-  }
+  const canPurchase = !past && event.status === "published";
+  // Visibility + dynamic-release selection happens server-side so hidden or
+  // not-yet-released tiers never reach the visitor's page payload.
+  const publicTickets = resolvePublicTickets(event, tiers);
 
   const breadcrumbJsonLd = getBreadcrumbSchema([
     { name: "Home", path: "/" },
@@ -110,33 +100,6 @@ export default function DbEventDetail({
       />
 
       <main className="relative z-10 mx-auto w-full max-w-[1140px] flex-1 px-4 pb-16 pt-28 sm:px-8 sm:pb-24 sm:pt-36">
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Breadcrumb"
-          className="mb-6 text-[12px] font-bold uppercase tracking-wider text-white/60"
-        >
-          <ol className="flex flex-wrap items-center gap-2">
-            <li>
-              <Link href="/" className="transition-colors hover:text-white">
-                Home
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li>
-              <Link
-                href="/events"
-                className="transition-colors hover:text-white"
-              >
-                Events
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-[#FF4438]">
-              {event.name}
-            </li>
-          </ol>
-        </nav>
-
         {/* Admin-only controls: client island checks public.admins after mount
             so this page stays statically cached and cookie-free */}
         <AdminEventActions
@@ -146,29 +109,12 @@ export default function DbEventDetail({
         />
 
         <article>
-          {/* Status & Sport Badges */}
-          <div className="mb-4 flex flex-wrap items-center gap-2.5">
-            <span className="bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#F5F3EF]">
-              {event.sport} · Pune
-            </span>
-            <span
-              className={`px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider ${statusClass}`}
-            >
-              {statusLabel}
-            </span>
-            {event.capacity ? (
-              <span className="bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white/80">
-                {event.capacity} spots
-              </span>
-            ) : null}
-          </div>
-
           {/* Single Clear H1 */}
           <h1 className="mb-6 font-sans text-[34px] font-black uppercase leading-[0.94] tracking-[-0.04em] text-[#F5F3EF] sm:text-[52px] md:text-[62px]">
             {event.name}
           </h1>
 
-          {/* Event Hero Photograph + Gallery (in-page lightbox) */}
+          {/* Event Hero Photographs — portrait 4:5 carousel for CMS uploads */}
           <div className="mb-8 sm:mb-10">
             <EventGallery
               photos={event.photos}
@@ -176,12 +122,92 @@ export default function DbEventDetail({
               frameColor="#FF4438"
               past={past}
               priority
+              portrait
             />
           </div>
 
-          {/* Event Description + Tickets | Structured Details */}
-          <div className="grid grid-cols-1 items-start gap-8 sm:gap-10 lg:grid-cols-12">
-            <div className="flex flex-col gap-8 lg:col-span-7">
+          {/* Mobile order: Session Details → Tickets → About → How to Join.
+              Desktop: Tickets/About/Join left, Session Details right (sticky). */}
+          <div className="grid grid-cols-1 items-start gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-10">
+            {/* Session Details — first on mobile; right column on desktop */}
+            <aside
+              aria-label="Event Schedule and Location"
+              className="flex flex-col gap-3.5 border border-white/10 bg-[#16131d] p-3.5 sm:gap-5 sm:p-6 lg:sticky lg:top-28 lg:col-span-5 lg:col-start-8 lg:row-start-1"
+            >
+              <h2 className="border-b border-white/10 pb-2.5 font-sans text-[17px] font-black uppercase tracking-[-0.02em] text-[#F5F3EF] sm:pb-3 sm:text-[18px]">
+                Session Details
+              </h2>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:gap-y-5">
+                <div>
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Date &amp; Schedule
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    {dateDisplay}
+                    {past ? (isCompleted ? " (Completed)" : " (Ended)") : ""}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/70 sm:text-[13.5px]">
+                    {timeDisplay}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Capacity
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    {event.capacity ? `${event.capacity} spots` : "Not specified"}
+                  </p>
+                </div>
+
+                <div className="col-span-2">
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Venue &amp; Location
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    {location}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/70 sm:text-[13.5px]">
+                    Pune, Maharashtra
+                  </p>
+                  {event.mapUrl && (
+                    <a
+                      href={event.mapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1.5 inline-block text-[11.5px] font-extrabold uppercase tracking-wider text-[#FF4438] transition-colors hover:text-white sm:text-[12px]"
+                    >
+                      Open in Google Maps →
+                    </a>
+                  )}
+                </div>
+
+                <div className="col-span-2">
+                  <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
+                    Organiser
+                  </h3>
+                  <p className="text-[14px] font-bold leading-snug text-[#F5F3EF] sm:text-[15px]">
+                    Fleet Pune (@fleet.pune)
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/70 sm:text-[13.5px]">
+                    Pune Sports &amp; Social Community
+                  </p>
+                </div>
+              </div>
+            </aside>
+
+            {/* Main column — Tickets first so buying doesn't need a long scroll */}
+            <div className="flex flex-col gap-8 lg:col-span-7 lg:col-start-1 lg:row-start-1">
+              {publicTickets.hasVisibleTiers && (
+                <TicketPurchaseSection
+                  event={{ id: event.id, slug: event.slug, name: event.name }}
+                  tiers={publicTickets.tiers}
+                  soldOut={publicTickets.soldOut}
+                  canPurchase={canPurchase}
+                />
+              )}
+
               <section aria-labelledby="event-about-heading">
                 <h2
                   id="event-about-heading"
@@ -200,24 +226,9 @@ export default function DbEventDetail({
                 )}
               </section>
 
-              {tiers.length > 0 && (
-                <TicketPurchaseSection
-                  event={{ id: event.id, slug: event.slug, name: event.name }}
-                  tiers={tiers.map((tier) => ({
-                    id: tier.id,
-                    name: tier.name,
-                    description: tier.description,
-                    capacity: tier.capacity,
-                    price: tier.price,
-                    spotsLeft: tier.spotsLeft,
-                  }))}
-                  canPurchase={!past && event.status === "published"}
-                />
-              )}
-
               <section
                 aria-labelledby="event-join-heading"
-                className="border border-white/10 bg-[#16131d] p-5 sm:p-6"
+                className="border border-white/10 bg-[#16131d] p-4 sm:p-6"
               >
                 <h2
                   id="event-join-heading"
@@ -227,13 +238,13 @@ export default function DbEventDetail({
                     ? "Past Event — Join Upcoming Fleet Sessions"
                     : "How to Join"}
                 </h2>
-                <p className="mb-5 text-[14.5px] leading-[1.65] text-white/75">
+                <p className="mb-5 text-[14px] leading-[1.65] text-white/75 sm:text-[14.5px]">
                   {past || isCompleted
                     ? `This session on ${dateDisplay} at ${location} has concluded. Follow Fleet Pune on AroundU or join our WhatsApp crew to hear about the next run or match first.`
                     : `Show up on ${dateDisplay} at ${location}. Open the map for directions, or join the WhatsApp crew / AroundU to stay in the loop about timings and meetups.`}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                   {event.mapUrl && (
                     <SlideArrowButton
                       label="GET DIRECTIONS"
@@ -269,72 +280,6 @@ export default function DbEventDetail({
                 </div>
               </section>
             </div>
-
-            {/* Right: Structured Event Metadata Box */}
-            <aside
-              aria-label="Event Schedule and Location"
-              className="flex flex-col gap-5 border border-white/10 bg-[#16131d] p-5 sm:p-6 lg:col-span-5"
-            >
-              <h2 className="border-b border-white/10 pb-3 font-sans text-[18px] font-black uppercase tracking-[-0.02em] text-[#F5F3EF]">
-                Session Details
-              </h2>
-
-              <div>
-                <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
-                  Date &amp; Schedule
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  {dateDisplay}
-                  {past ? (isCompleted ? " (Completed)" : " (Ended)") : ""}
-                </p>
-                <p className="mt-0.5 text-[13.5px] text-white/70">
-                  {timeDisplay}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
-                  Venue &amp; Location
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  {location}
-                </p>
-                <p className="mt-0.5 text-[13.5px] text-white/70">
-                  Pune, Maharashtra
-                </p>
-                {event.mapUrl && (
-                  <a
-                    href={event.mapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-block text-[12px] font-extrabold uppercase tracking-wider text-[#FF4438] transition-colors hover:text-white"
-                  >
-                    Open in Google Maps →
-                  </a>
-                )}
-              </div>
-
-              <div>
-                <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
-                  Capacity
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  {event.capacity ? `${event.capacity} spots` : "Not specified"}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-[#FF4438]">
-                  Organiser
-                </h3>
-                <p className="text-[15px] font-bold text-[#F5F3EF]">
-                  Fleet Pune (@fleet.pune)
-                </p>
-                <p className="mt-0.5 text-[13.5px] text-white/70">
-                  Pune Sports &amp; Social Community
-                </p>
-              </div>
-            </aside>
           </div>
         </article>
 
