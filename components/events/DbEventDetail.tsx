@@ -36,21 +36,7 @@ export default function DbEventDetail({
   const timeDisplay = formatEventTimeRange(event.startTime, event.endTime);
   const location = event.locationName ?? "Pune";
   const isCompleted = event.status === "completed";
-  const isSoldOut = event.status === "sold_out";
   const canPurchase = !past && event.status === "published";
-
-  let statusLabel = "Upcoming Event";
-  let statusClass = "bg-[#FF4438] text-white";
-  if (isCompleted) {
-    statusLabel = "Past Event · Completed";
-    statusClass = "bg-white/15 text-white/80";
-  } else if (past) {
-    statusLabel = "Past Event";
-    statusClass = "bg-white/15 text-white/80";
-  } else if (isSoldOut) {
-    statusLabel = "Sold Out";
-    statusClass = "bg-[#F5F3EF] text-[#0d0a12]";
-  }
 
   const breadcrumbJsonLd = getBreadcrumbSchema([
     { name: "Home", path: "/" },
@@ -119,23 +105,6 @@ export default function DbEventDetail({
         />
 
         <article>
-          {/* Status & Sport Badges */}
-          <div className="mb-4 flex flex-wrap items-center gap-2.5">
-            <span className="bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#F5F3EF]">
-              {event.sport} · Pune
-            </span>
-            <span
-              className={`px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider ${statusClass}`}
-            >
-              {statusLabel}
-            </span>
-            {event.capacity ? (
-              <span className="bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white/80">
-                {event.capacity} spots
-              </span>
-            ) : null}
-          </div>
-
           {/* Single Clear H1 */}
           <h1 className="mb-6 font-sans text-[34px] font-black uppercase leading-[0.94] tracking-[-0.04em] text-[#F5F3EF] sm:text-[52px] md:text-[62px]">
             {event.name}

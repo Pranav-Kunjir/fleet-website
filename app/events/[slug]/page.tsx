@@ -234,24 +234,6 @@ function StaticEventDetail({ event }: { event: FleetEventRecord }) {
 
       <main className="relative z-10 flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-8 pt-28 sm:pt-36 pb-16 sm:pb-24">
         <article>
-          {/* Status & Sport Badges */}
-          <div className="flex flex-wrap items-center gap-2.5 mb-4">
-            <span className="bg-white/10 text-[#F5F3EF] text-[11px] font-extrabold uppercase tracking-wider px-3 py-1">
-              {event.sport} · Pune
-            </span>
-            <span
-              className={`text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 ${
-                expired
-                  ? "bg-white/15 text-white/80"
-                  : "bg-[#FF4438] text-white"
-              }`}
-            >
-              {expired
-                ? "Past Event · Completed"
-                : "Active Community Session"}
-            </span>
-          </div>
-
           {/* Single Clear H1 */}
           <h1 className="font-sans font-black uppercase text-[34px] sm:text-[52px] md:text-[62px] leading-[0.94] tracking-[-0.04em] text-[#F5F3EF] mb-6">
             {event.name}
